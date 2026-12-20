@@ -1,0 +1,22 @@
+Mocksmith router latency benchmark
+measured_at=2026-12-21 02:44:09 WIB
+git_commit=ec28ce5
+cpu=Apple M4
+memory_bytes=17179869184
+os_version=26.7.4
+rustc=rustc 1.100.1 (20ddd0171 2026-11-25)
+oha=oha 1.17.0
+postgres_image=postgres:16
+server_binary=target/release/api-server (cargo build --release -p api-server)
+profile=MOCKSMITH_RATE_LIMIT_DISABLED=true (rate limiting disabled for the benchmark profile only)
+request_logging=on (synchronous insert after the response is built; included in end-to-end latency, excluded from duration_ms)
+dataset=preset ecommerce (5 tables, 12 products, 10 orders); seed reset before each scenario
+load_duration=10s per scenario; concurrency=32; oha keep-alive on
+k3_preset_to_first_200_wall_clock_ms=91.9
+k3_preset_to_first_200_db_ms=71
+k4_sql_to_first_200_wall_clock_ms=61.6
+k4_sql_to_first_200_wall_clock_note=includes server-side schema parse and project creation; no AI enrichment
+scenario=list endpoint=products.list expected_status=200 oha_requests_per_sec=4528.9 oha_success_rate_pct=100.0 oha_status_codes={"200": 45291} e2e_p50_ms=6.86 e2e_p95_ms=8.61 e2e_p99_ms=10.58 server_p50_ms=2.00 server_p95_ms=3.00 server_p99_ms=4.00 server_samples=45319
+scenario=get endpoint=products.get expected_status=200 oha_requests_per_sec=5057.8 oha_success_rate_pct=100.0 oha_status_codes={"200": 50554} e2e_p50_ms=5.73 e2e_p95_ms=7.79 e2e_p99_ms=18.81 server_p50_ms=2.00 server_p95_ms=3.00 server_p99_ms=4.00 server_samples=50564
+scenario=update endpoint=orders.update expected_status=200 oha_requests_per_sec=808.2 oha_success_rate_pct=100.0 oha_status_codes={"200": 8052} e2e_p50_ms=35.84 e2e_p95_ms=71.18 e2e_p99_ms=90.38 server_p50_ms=25.00 server_p95_ms=56.00 server_p99_ms=78.48 server_samples=8053
+scenario=validation endpoint=orders.create expected_status=422 oha_requests_per_sec=6273.4 oha_success_rate_pct=100.0 oha_status_codes={"422": 62716} e2e_p50_ms=4.46 e2e_p95_ms=6.47 e2e_p99_ms=22.3 server_p50_ms=0.00 server_p95_ms=0.00 server_p99_ms=0.00 server_samples=62726

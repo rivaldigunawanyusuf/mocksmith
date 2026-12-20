@@ -1,0 +1,81 @@
+Mocksmith end-to-end verification
+measured_at=2026-12-21 02:44:16 WIB
+git_commit=ec28ce5
+profile=MOCKSMITH_ALLOW_PRIVATE_TARGETS=true (local self-host profile for drift verification)
+ Container 2026-fireworks-mocksmith-postgres-1 Running 
+ok   healthz returns 200
+ok   healthz reports db ok
+ok   create project from ecommerce preset
+ok   preset import report kind
+ok   owner cookie issued (HttpOnly, SameSite=Strict)
+ok   preset list products returns 200
+ok   preset list X-Total-Count is 12
+ok   CRUD create returns 201
+ok   CRUD create assigns id 9
+ok   CRUD get returns 200
+ok   CRUD get returns created name
+ok   CRUD patch returns 200
+ok   CRUD patch updated the record
+ok   CRUD delete returns 204
+ok   CRUD get after delete returns 404
+ok   CRUD get after delete code
+ok   validation returns 422
+ok   validation code
+ok   validation reports 4 field errors
+ok   validation error fields include extra
+ok   chaos toggle returns 200
+ok   chaos force 500 returns 500
+ok   chaos force 500 code
+ok   chaos force 500 marks chaos true
+ok   chaos clear returns 204
+ok   after clearing chaos orders returns 200
+ok   request during SSE stream returns 200
+ok   SSE sends hello event
+ok   SSE sends request event
+ok   SSE request event has endpoint id
+ok   SSE request event has status 200
+ok   create project from pos preset
+ok   protected write without token returns 401
+ok   401 carries WWW-Authenticate Bearer
+ok   auth register returns 201
+ok   auth register returns a token
+ok   auth login returns 200
+ok   auth me returns 200
+ok   auth me returns the user email
+ok   protected write with token returns 201
+ok   owner test-token returns 200
+ok   test-token authenticates auth me
+ok   export openapi-json returns 200
+ok   export openapi-json is non-empty
+ok   export openapi-yaml returns 200
+ok   export openapi-yaml is non-empty
+ok   export sql returns 200
+ok   export sql is non-empty
+ok   export prisma returns 200
+ok   export prisma is non-empty
+ok   export typescript returns 200
+ok   export typescript is non-empty
+ok   openapi-json is OpenAPI 3.1
+ok   openapi-json has orders path
+ok   sql export creates products table
+ok   prisma export has Products model
+ok   typescript export has Products interface
+ok   verify read-only returns 200
+ok   verify read-only finds zero drift
+ok   verify read-only has zero errors
+ok   verify read-only passes 10 read endpoints
+ok   verify read-only skips 20 write endpoints
+ok   verify second run returns 200
+ok   verify reports are identical across two runs
+ok   MCP tools/list returns 200
+ok   MCP exposes 7 tools
+ok   MCP describe_api returns 200
+ok   MCP describe_api lists 5 resources
+ok   MCP list_records returns 3 rows
+ok   MCP list_records total is 12
+ok   MCP create_record returns 200
+ok   MCP create_record is not an error
+ok   MCP create_record returns a numeric id
+ok   MCP reset_sandbox restores 12 products
+ok   MCP unknown tool returns JSON-RPC error
+E2E OK: 75 checks passed

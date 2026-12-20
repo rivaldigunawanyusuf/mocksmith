@@ -1,0 +1,13 @@
+Mocksmith AST extraction accuracy benchmark
+measured_at=2026-12-21 02:43:12 WIB
+git_commit=ec28ce5
+command=cargo test -p ast-engine --test accuracy -- --nocapture
+fixture_dir=crates/ast-engine/tests/fixtures/accuracy
+matching_rule=same file, same HTTP method, same normalized path template
+fixtures: 6 files
+expected call sites: 19
+TP: 19  FP: 0  FN: 0
+Precision: 1.0000
+Recall: 1.0000
+Unresolved expected: 2  reported: 2  matched: 2  unexpected: 0
+Unresolved recall: 1.0000
