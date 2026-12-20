@@ -10,3 +10,16 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+core-types.workspace = true
+tree-sitter.workspace = true
+tree-sitter-typescript.workspace = true
+tree-sitter-javascript.workspace = true
+flate2.workspace = true
+tar.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+url.workspace = true
+tokio.workspace = true
