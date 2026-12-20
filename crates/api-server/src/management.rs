@@ -4,9 +4,12 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+
+use ai_analyzer::{AiError, AnalysisOutcome, ImportReport};
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{Path, State};
+use axum::extract::{ConnectInfo, FromRequest, Multipart, Path, Request, State};
 use axum::http::header::{CONTENT_TYPE, COOKIE, ORIGIN};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
@@ -103,6 +106,10 @@ pub fn management_router(state: ServerState) -> Router {
         )
         .route("/api/projects/{project_id}/logs", get(list_logs))
         .route("/api/projects/{project_id}/logs/{log_id}", get(get_log))
+        .route("/api/presets", get(list_presets))
+        .route("/api/projects/preset/{slug}", post(create_preset_project))
+        .route("/api/projects", post(create_project))
+        .route("/api/projects/{project_id}/revise", post(revise_project))
         .route("/api/projects/{project_id}/test-token", post(test_token))
         .route("/api/projects/{project_id}/events", get(crate::sse::events))
         .route(
@@ -1450,4 +1457,426 @@ async fn mcp_post(
         response.headers_mut().insert(name, value);
     }
     response
+}
+
+// ---------------------------------------------------------------------------
+// Presets, project creation from every input mode, and prompt revisions
+// ---------------------------------------------------------------------------
+
+const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
+
+async fn list_presets() -> Response {
+    json_ok(
+        StatusCode::OK,
+        json!({ "presets": core_types::list_presets() }),
+    )
+}
+
+fn generate_project_id() -> String {
+    const ALPHABET: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    random_bytes(12)
+        .iter()
+        .map(|byte| ALPHABET[usize::from(*byte) % 36] as char)
+        .collect()
+}
+
+fn owner_cookie_header(project_id: &str, token: &str, max_age_secs: i64, secure: bool) -> String {
+    format!(
+        "ms_owner_{project_id}={token}; HttpOnly; SameSite=Strict; Path=/api/projects/{project_id}; Max-Age={}{}",
+        max_age_secs.max(0),
+        if secure { "; Secure" } else { "" }
+    )
+}
+
+fn json_with_cookie(status: StatusCode, body: Value, cookie: &str) -> Response {
+    let mut response = json_ok(status, body);
+    if let Ok(value) = HeaderValue::from_str(cookie) {
+        response.headers_mut().insert("set-cookie", value);
+    }
+    response
+}
+
+fn client_ip(request: &Request) -> IpAddr {
+    request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map_or(IpAddr::V4(Ipv4Addr::LOCALHOST), |info| info.0.ip())
+}
+
+fn check_create_limit(state: &ServerState, ip_hash: &str) -> Result<(), ApiError> {
+    if let Err(not_until) = state.create_limiter.check_key(&ip_hash.to_owned()) {
+        let wait = mock_router::rate_limit::retry_after_secs(
+            mock_router::rate_limit::wait_for_not_until(&not_until),
+        );
+        return Err(ApiError::new(
+            ErrorCode::RateLimited,
+            "project creation is limited to 10 per hour",
+        )
+        .with_hint(format!("retry in {wait} seconds")));
+    }
+    Ok(())
+}
+
+async fn create_project_from_outcome(
+    state: &ServerState,
+    outcome: AnalysisOutcome,
+) -> Result<(Value, String), ApiError> {
+    let project_id = generate_project_id();
+    let owner_token = generate_owner_token();
+    let blueprint = outcome.blueprint;
+    let name: String = blueprint.name.chars().take(80).collect();
+    let ttl = state.config.project_ttl();
+    let new_project = projects::NewProject {
+        id: project_id.clone(),
+        name,
+        owner_token_hash: hash_owner_token(&owner_token),
+        jwt_secret: generate_jwt_secret(),
+        blueprint,
+        ttl,
+    };
+    let project = projects::create_project(&state.pool, new_project)
+        .await
+        .map_err(|error| match error {
+            StorageError::Validation(errors) => ApiError::from(errors),
+            other => internal(other),
+        })?;
+    let cookie = owner_cookie_header(
+        &project_id,
+        &owner_token,
+        ttl.whole_seconds(),
+        state.config.public_origin.starts_with("https://"),
+    );
+    let body = json!({
+        "project": project_json(&project),
+        "urls": {
+            "base_url": format!("{}/api/m/{}", state.config.public_origin, project.id),
+            "mcp_url": format!("{}/api/mcp/{}", state.config.public_origin, project.id),
+        },
+        "import_report": outcome.report,
+    });
+    Ok((body, cookie))
+}
+
+fn preset_outcome(blueprint: core_types::ProjectBlueprint) -> AnalysisOutcome {
+    let verified = blueprint.resources.len()
+        + blueprint
+            .resources
+            .iter()
+            .map(|resource| resource.fields.len())
+            .sum::<usize>()
+        + blueprint.endpoints.len()
+        + blueprint.screens.len();
+    AnalysisOutcome {
+        blueprint,
+        report: ImportReport {
+            kind: "preset".to_owned(),
+            verified_items: verified as u32,
+            inferred_items: 0,
+            unresolved: Vec::new(),
+            warnings: Vec::new(),
+            ai_model: None,
+            ai_latency_ms: None,
+        },
+    }
+}
+
+async fn create_preset_project(
+    State(state): State<ServerState>,
+    Path(slug): Path<String>,
+    request: Request,
+) -> Response {
+    let ip_hash = state.router.hash_ip(client_ip(&request));
+    finish(create_preset_project_inner(&state, &slug, &ip_hash).await)
+}
+
+async fn create_preset_project_inner(state: &ServerState, slug: &str, ip_hash: &str) -> ApiResult {
+    check_create_limit(state, ip_hash)?;
+    let blueprint = core_types::load_preset(slug).ok_or_else(|| {
+        ApiError::new(
+            ErrorCode::RouteNotFound,
+            format!("preset '{slug}' does not exist"),
+        )
+    })?;
+    let outcome = preset_outcome(blueprint);
+    let (body, cookie) = create_project_from_outcome(state, outcome).await?;
+    Ok(json_with_cookie(StatusCode::CREATED, body, &cookie))
+}
+
+fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        return Some("image/png");
+    }
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return Some("image/jpeg");
+    }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some("image/webp");
+    }
+    None
+}
+
+async fn create_project(
+    State(state): State<ServerState>,
+    headers: HeaderMap,
+    request: Request,
+) -> Response {
+    let ip_hash = state.router.hash_ip(client_ip(&request));
+    finish(create_project_inner(&state, &headers, &ip_hash, request).await)
+}
+
+async fn create_project_inner(
+    state: &ServerState,
+    headers: &HeaderMap,
+    ip_hash: &str,
+    request: Request,
+) -> ApiResult {
+    check_create_limit(state, ip_hash)?;
+    let content_type = headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if content_type.starts_with("multipart/form-data") {
+        let mut multipart = Multipart::from_request(request, state).await.map_err(|_| {
+            ApiError::new(
+                ErrorCode::InputUnparseable,
+                "multipart body could not be parsed",
+            )
+        })?;
+        let mut kind: Option<String> = None;
+        let mut file: Option<Vec<u8>> = None;
+        while let Some(field) = multipart.next_field().await.map_err(|_| {
+            ApiError::new(
+                ErrorCode::InputUnparseable,
+                "multipart body could not be parsed",
+            )
+        })? {
+            let name = field.name().unwrap_or_default().to_owned();
+            match name.as_str() {
+                "kind" => {
+                    kind = field.text().await.ok();
+                }
+                "file" => {
+                    let bytes = field.bytes().await.map_err(|_| {
+                        ApiError::new(
+                            ErrorCode::InputUnparseable,
+                            "image upload could not be read",
+                        )
+                    })?;
+                    if bytes.len() > MAX_IMAGE_BYTES {
+                        return Err(ApiError::new(
+                            ErrorCode::PayloadTooLarge,
+                            "image uploads are limited to 5 MB",
+                        ));
+                    }
+                    file = Some(bytes.to_vec());
+                }
+                _ => {}
+            }
+        }
+        if kind.as_deref() != Some("image") {
+            return Err(ApiError::validation(vec![FieldError::new(
+                "kind",
+                "invalid_value",
+                "expected kind=image",
+            )]));
+        }
+        let Some(bytes) = file else {
+            return Err(ApiError::validation(vec![FieldError::new(
+                "file",
+                "required",
+                "an image file is required",
+            )]));
+        };
+        let Some(mime) = detect_image_mime(&bytes) else {
+            return Err(ApiError::new(
+                ErrorCode::UnsupportedMediaType,
+                "file must be a PNG, JPEG, or WebP image",
+            ));
+        };
+        let client = state
+            .ai_client
+            .as_deref()
+            .filter(|client| client.is_configured())
+            .ok_or_else(|| ApiError::from(AiError::Disabled))?;
+        let outcome = ai_analyzer::analyze_image(client, &bytes, mime).await?;
+        let (body, cookie) = create_project_from_outcome(state, outcome).await?;
+        return Ok(json_with_cookie(StatusCode::CREATED, body, &cookie));
+    }
+
+    let bytes = axum::body::to_bytes(request.into_body(), 1024 * 1024)
+        .await
+        .map_err(|_| ApiError::new(ErrorCode::PayloadTooLarge, "request body is too large"))?;
+    let payload: Value = serde_json::from_slice(&bytes).map_err(|_| {
+        ApiError::new(
+            ErrorCode::InputUnparseable,
+            "request body is not valid JSON",
+        )
+    })?;
+    let source = payload
+        .get("source")
+        .and_then(Value::as_object)
+        .ok_or_else(|| {
+            ApiError::validation(vec![FieldError::new(
+                "source",
+                "required",
+                "source object is required",
+            )])
+        })?;
+    let kind = source.get("kind").and_then(Value::as_str).ok_or_else(|| {
+        ApiError::validation(vec![FieldError::new(
+            "source.kind",
+            "required",
+            "source kind is required",
+        )])
+    })?;
+    let ai_enrich = source
+        .get("ai_enrich")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let outcome = match kind {
+        "preset" => {
+            let slug = source.get("slug").and_then(Value::as_str).ok_or_else(|| {
+                ApiError::validation(vec![FieldError::new(
+                    "source.slug",
+                    "required",
+                    "preset slug is required",
+                )])
+            })?;
+            let blueprint = core_types::load_preset(slug).ok_or_else(|| {
+                ApiError::new(
+                    ErrorCode::RouteNotFound,
+                    format!("preset '{slug}' does not exist"),
+                )
+            })?;
+            preset_outcome(blueprint)
+        }
+        "sql" | "prisma" | "openapi" | "notes" => {
+            let text = source.get("text").and_then(Value::as_str).ok_or_else(|| {
+                ApiError::validation(vec![FieldError::new(
+                    "source.text",
+                    "required",
+                    "schema or spec text is required",
+                )])
+            })?;
+            let client = state.ai_client.as_deref();
+            match kind {
+                "sql" => ai_analyzer::import_sql_spec(client, text, ai_enrich).await?,
+                "prisma" => ai_analyzer::import_prisma_spec(client, text, ai_enrich).await?,
+                "openapi" => ai_analyzer::import_openapi_spec(client, text, ai_enrich).await?,
+                _ => {
+                    let client = client
+                        .filter(|client| client.is_configured())
+                        .ok_or_else(|| ApiError::from(AiError::Disabled))?;
+                    ai_analyzer::analyze_notes(client, text).await?
+                }
+            }
+        }
+        "github_repo" => {
+            let url = source.get("url").and_then(Value::as_str).ok_or_else(|| {
+                ApiError::validation(vec![FieldError::new(
+                    "source.url",
+                    "required",
+                    "repository URL is required",
+                )])
+            })?;
+            let token = state.config.github_token.trim();
+            let token = (!token.is_empty()).then_some(token);
+            ai_analyzer::analyze_github(state.ai_client.as_deref(), url, ai_enrich, token).await?
+        }
+        "image" => {
+            return Err(ApiError::new(
+                ErrorCode::UnsupportedMediaType,
+                "image uploads must use multipart/form-data with kind=image",
+            ));
+        }
+        other => {
+            return Err(ApiError::validation(vec![FieldError::new(
+                "source.kind",
+                "invalid_value",
+                format!("unsupported source kind '{other}'"),
+            )]));
+        }
+    };
+    let (body, cookie) = create_project_from_outcome(state, outcome).await?;
+    Ok(json_with_cookie(StatusCode::CREATED, body, &cookie))
+}
+
+async fn revise_project(
+    State(state): State<ServerState>,
+    Path(project_id): Path<String>,
+    headers: HeaderMap,
+    method: Method,
+    body: Body,
+) -> Response {
+    finish(
+        async {
+            let _project = authorize_owner(&state, &headers, &project_id, &method).await?;
+            let payload = read_json_body(&headers, body, true)
+                .await?
+                .ok_or_else(body_required)?;
+            let prompt = payload
+                .get("prompt")
+                .or_else(|| payload.get("instruction"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .ok_or_else(|| {
+                    ApiError::validation(vec![FieldError::new(
+                        "prompt",
+                        "required",
+                        "instruction text is required",
+                    )])
+                })?;
+            let client = state
+                .ai_client
+                .as_deref()
+                .filter(|client| client.is_configured())
+                .ok_or_else(|| ApiError::from(AiError::Disabled))?;
+            let runtime = load_runtime(&state, &project_id).await?;
+            let outcome = ai_analyzer::revise_blueprint(client, &runtime.blueprint, prompt).await?;
+            let version = versions::create_version(
+                &state.pool,
+                &project_id,
+                Some(runtime.version),
+                outcome.blueprint.clone(),
+                VersionAuthor::AiRevision,
+                &outcome.summary,
+            )
+            .await
+            .map_err(|error| match error {
+                StorageError::VersionConflict { expected, actual } => {
+                    ApiError::new(
+                        ErrorCode::ValidationFailed,
+                        format!(
+                            "the blueprint changed while revising; expected version {expected}, current is {actual}"
+                        ),
+                    )
+                }
+                StorageError::ProjectNotFound(_) => project_not_found(),
+                StorageError::Validation(errors) => ApiError::from(errors),
+                other => internal(other),
+            })?;
+            state.router.runtimes.invalidate(&project_id);
+            state.router.events.publish(
+                &project_id,
+                SseEvent::BlueprintVersion(BlueprintVersionEvent {
+                    version: version.version,
+                    created_by: VersionAuthor::AiRevision,
+                    change_summary: version.change_summary.clone(),
+                }),
+            );
+            Ok(json_ok(
+                StatusCode::CREATED,
+                json!({
+                    "version": version.version,
+                    "summary": outcome.summary,
+                    "diff": outcome.diff,
+                    "ai_model": outcome.model,
+                    "ai_latency_ms": outcome.latency_ms,
+                }),
+            ))
+        }
+        .await,
+    )
 }

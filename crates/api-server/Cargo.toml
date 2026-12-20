@@ -15,6 +15,7 @@ storage.workspace = true
 mock-router.workspace = true
 drift-verifier.workspace = true
 mcp-server.workspace = true
+ai-analyzer.workspace = true
 governor.workspace = true
 axum.workspace = true
 tokio.workspace = true

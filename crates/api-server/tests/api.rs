@@ -1852,3 +1852,747 @@ async fn mcp_endpoint_lists_and_calls_tools_through_the_app(pool: PgPool) {
     .await;
     assert_eq!(missing.status(), 404);
 }
+
+// ---------------------------------------------------------------------------
+// Presets, 3 input modes, and prompt revisions
+// ---------------------------------------------------------------------------
+
+fn cookie_pair(cookie_header: &str) -> String {
+    let pair = cookie_header.split(';').next().expect("cookie pair");
+    pair.trim().to_owned()
+}
+
+#[sqlx::test]
+async fn presets_list_and_create_projects_with_owner_cookie(pool: PgPool) {
+    let app = setup(&pool, blueprint()).await;
+
+    let response = send(&app.app, plain_request(Method::GET, "/api/presets")).await;
+    assert_eq!(response.status(), 200);
+    let body = json_of(response).await;
+    let presets = body["presets"].as_array().expect("presets");
+    assert_eq!(presets.len(), 3);
+    assert_eq!(presets[0]["slug"], json!("ecommerce"));
+    assert_eq!(presets[1]["slug"], json!("pos"));
+    assert_eq!(presets[2]["slug"], json!("booking"));
+    assert!(presets[0]["resources"].as_u64().unwrap_or(0) >= 4);
+
+    let missing = send(
+        &app.app,
+        attach_ip(
+            plain_request(Method::POST, "/api/projects/preset/unknown"),
+            "203.0.113.11",
+        ),
+    )
+    .await;
+    assert_eq!(missing.status(), 404);
+
+    let response = send(
+        &app.app,
+        attach_ip(
+            plain_request(Method::POST, "/api/projects/preset/ecommerce"),
+            "203.0.113.12",
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 201);
+    let set_cookie = header(&response, "set-cookie").expect("set-cookie");
+    assert!(set_cookie.contains("ms_owner_"), "{set_cookie}");
+    assert!(set_cookie.contains("HttpOnly") && set_cookie.contains("SameSite=Strict"));
+    let body = json_of(response).await;
+    let project_id = body["project"]["id"]
+        .as_str()
+        .expect("project id")
+        .to_owned();
+    assert_eq!(project_id.len(), 12);
+    assert_eq!(body["project"]["name"], json!("E-Commerce Storefront"));
+    assert_eq!(body["project"]["current_version"], json!(1));
+    assert_eq!(body["import_report"]["kind"], json!("preset"));
+    assert_eq!(body["import_report"]["inferred_items"], json!(0));
+    assert!(
+        body["import_report"]["verified_items"]
+            .as_u64()
+            .unwrap_or(0)
+            > 50
+    );
+    assert_eq!(
+        body["urls"]["base_url"],
+        json!(format!("http://localhost:8080/api/m/{project_id}"))
+    );
+
+    let owner_cookie = cookie_pair(&set_cookie);
+    let response = send(
+        &app.app,
+        owner_request(
+            Method::GET,
+            &format!("/api/projects/{project_id}"),
+            &owner_cookie,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 200);
+    assert_eq!(
+        json_of(response).await["blueprint"]["name"],
+        json!("E-Commerce Storefront")
+    );
+
+    let response = send(
+        &app.app,
+        attach_ip(
+            plain_request(Method::GET, &format!("/api/m/{project_id}/products")),
+            "203.0.113.13",
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 200);
+    assert_eq!(header(&response, "x-total-count").as_deref(), Some("12"));
+
+    // Alias slug resolves to the same preset.
+    let alias = send(
+        &app.app,
+        attach_ip(
+            plain_request(Method::POST, "/api/projects/preset/ecommerce-storefront"),
+            "203.0.113.14",
+        ),
+    )
+    .await;
+    assert_eq!(alias.status(), 201);
+    assert_eq!(
+        json_of(alias).await["project"]["name"],
+        json!("E-Commerce Storefront")
+    );
+
+    // The POS preset enables mock auth on writes.
+    let pos = send(
+        &app.app,
+        attach_ip(
+            plain_request(Method::POST, "/api/projects/preset/pos"),
+            "203.0.113.15",
+        ),
+    )
+    .await;
+    assert_eq!(pos.status(), 201);
+    let pos_cookie = cookie_pair(&header(&pos, "set-cookie").expect("cookie"));
+    let pos_id = json_of(pos).await["project"]["id"]
+        .as_str()
+        .expect("pos id")
+        .to_owned();
+    let sale = json!({
+        "employee_id": 1,
+        "payment_method": "cash",
+        "total": 5.0,
+        "status": "completed"
+    });
+    let response = send(
+        &app.app,
+        attach_ip(
+            json_request(Method::POST, &format!("/api/m/{pos_id}/sales"), &sale),
+            "203.0.113.16",
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 401);
+
+    let register = send(
+        &app.app,
+        attach_ip(
+            json_request(
+                Method::POST,
+                &format!("/api/m/{pos_id}/auth/register"),
+                &json!({ "email": "cashier@example.com", "password": "register-pass" }),
+            ),
+            "203.0.113.17",
+        ),
+    )
+    .await;
+    assert_eq!(register.status(), 201);
+    let response = send(
+        &app.app,
+        owner_request(
+            Method::POST,
+            &format!("/api/projects/{pos_id}/test-token"),
+            &pos_cookie,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 200);
+    let token = json_of(response).await["token"]
+        .as_str()
+        .expect("token")
+        .to_owned();
+    let mut request = json_request(Method::POST, &format!("/api/m/{pos_id}/sales"), &sale);
+    request.headers_mut().insert(
+        "authorization",
+        format!("Bearer {token}").parse().expect("header"),
+    );
+    let response = send(&app.app, attach_ip(request, "203.0.113.18")).await;
+    assert_eq!(response.status(), 201);
+
+    let booking = send(
+        &app.app,
+        attach_ip(
+            plain_request(Method::POST, "/api/projects/preset/court-booking"),
+            "203.0.113.19",
+        ),
+    )
+    .await;
+    assert_eq!(booking.status(), 201);
+    assert_eq!(
+        json_of(booking).await["project"]["name"],
+        json!("Sports Court Booking System")
+    );
+}
+
+#[sqlx::test]
+async fn create_project_from_specs_and_validate_inputs(pool: PgPool) {
+    let app = setup(&pool, blueprint()).await;
+    let sql = "CREATE TABLE items (id SERIAL PRIMARY KEY, name VARCHAR(80) NOT NULL, price NUMERIC(10, 2) NOT NULL);";
+
+    let response = send(
+        &app.app,
+        attach_ip(
+            json_request(
+                Method::POST,
+                "/api/projects",
+                &json!({ "source": { "kind": "sql", "text": sql } }),
+            ),
+            "203.0.113.20",
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 201);
+    let body = json_of(response).await;
+    assert_eq!(body["import_report"]["kind"], json!("sql"));
+    assert!(
+        body["import_report"]["verified_items"]
+            .as_u64()
+            .unwrap_or(0)
+            > 5
+    );
+    assert_eq!(body["import_report"]["ai_model"], Value::Null);
+    let project_id = body["project"]["id"].as_str().expect("id").to_owned();
+
+    let response = send(
+        &app.app,
+        attach_ip(
+            plain_request(Method::GET, &format!("/api/m/{project_id}/items")),
+            "203.0.113.21",
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 200);
+    assert_eq!(json_of(response).await["meta"]["total"], json!(0));
+
+    let response = send(
+        &app.app,
+        attach_ip(
+            json_request(
+                Method::POST,
+                &format!("/api/m/{project_id}/items"),
+                &json!({ "name": "Stoneware Mug", "price": 9.5 }),
+            ),
+            "203.0.113.22",
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 201);
+    assert_eq!(json_of(response).await["id"], json!(1));
+
+    let prisma =
+        "model Note {\n  id Int @id @default(autoincrement())\n  title String\n  body String?\n}\n";
+    let response = send(
+        &app.app,
+        attach_ip(
+            json_request(
+                Method::POST,
+                "/api/projects",
+                &json!({ "source": { "kind": "prisma", "text": prisma } }),
+            ),
+            "203.0.113.23",
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 201);
+    assert_eq!(
+        json_of(response).await["import_report"]["kind"],
+        json!("prisma")
+    );
+
+    let openapi = json!({
+        "openapi": "3.1.0",
+        "info": { "title": "Widgets" },
+        "components": { "schemas": { "Widget": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string" }, "price": { "type": "number" } } } } },
+        "paths": { "/widgets": { "get": { "summary": "List widgets" }, "post": { "summary": "Create widget" } } }
+    })
+    .to_string();
+    let response = send(
+        &app.app,
+        attach_ip(
+            json_request(
+                Method::POST,
+                "/api/projects",
+                &json!({ "source": { "kind": "openapi", "text": openapi } }),
+            ),
+            "203.0.113.24",
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 201);
+    assert_eq!(
+        json_of(response).await["import_report"]["kind"],
+        json!("openapi")
+    );
+
+    // Notes require AI.
+    let response = send(
+        &app.app,
+        attach_ip(
+            json_request(
+                Method::POST,
+                "/api/projects",
+                &json!({ "source": { "kind": "notes", "text": "A task tracker API" } }),
+            ),
+            "203.0.113.25",
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 503);
+    assert_eq!(json_of(response).await["code"], json!("ai_disabled"));
+
+    let response = send(
+        &app.app,
+        attach_ip(
+            json_request(
+                Method::POST,
+                "/api/projects",
+                &json!({ "source": { "kind": "sql", "text": sql, "ai_enrich": true } }),
+            ),
+            "203.0.113.26",
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 503);
+    assert_eq!(json_of(response).await["code"], json!("ai_disabled"));
+
+    let response = send(
+        &app.app,
+        attach_ip(
+            json_request(
+                Method::POST,
+                "/api/projects",
+                &json!({ "source": { "kind": "sql", "text": "CREATE TABLE broken (" } }),
+            ),
+            "203.0.113.27",
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 422);
+    assert_eq!(json_of(response).await["code"], json!("validation_failed"));
+
+    let response = send(
+        &app.app,
+        attach_ip(
+            json_request(
+                Method::POST,
+                "/api/projects",
+                &json!({ "source": { "kind": "github_repo", "url": "https://gitlab.com/acme/shop" } }),
+            ),
+            "203.0.113.28",
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 422);
+
+    // Image upload with invalid magic bytes is rejected before any AI call.
+    let boundary = "----mocksmithboundary";
+    let body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\nimage\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"shot.png\"\r\nContent-Type: image/png\r\n\r\nnot-an-image\r\n--{boundary}--\r\n"
+    );
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/api/projects")
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(body))
+        .expect("request");
+    let response = send(&app.app, attach_ip(request, "203.0.113.29")).await;
+    assert_eq!(response.status(), 415);
+    assert_eq!(
+        json_of(response).await["code"],
+        json!("unsupported_media_type")
+    );
+
+    // A real PNG header without an AI key reports ai_disabled.
+    let mut png_body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\nimage\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"shot.png\"\r\nContent-Type: image/png\r\n\r\n"
+    )
+    .into_bytes();
+    png_body.extend_from_slice(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0]);
+    png_body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/api/projects")
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(png_body))
+        .expect("request");
+    let response = send(&app.app, attach_ip(request, "203.0.113.30")).await;
+    assert_eq!(response.status(), 503);
+    assert_eq!(json_of(response).await["code"], json!("ai_disabled"));
+
+    let response = send(
+        &app.app,
+        attach_ip(
+            json_request(Method::POST, "/api/projects", &json!({})),
+            "203.0.113.31",
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 422);
+}
+
+#[sqlx::test]
+async fn create_project_rate_limit_ten_per_hour(pool: PgPool) {
+    let app = setup(&pool, blueprint()).await;
+    let ip = "203.0.113.150";
+    let mut limited = false;
+    for index in 0..12 {
+        let response = send(
+            &app.app,
+            attach_ip(
+                plain_request(Method::POST, "/api/projects/preset/booking"),
+                ip,
+            ),
+        )
+        .await;
+        if response.status() == 429 {
+            assert!(index >= 10, "limited too early at {index}");
+            assert_eq!(json_of(response).await["code"], json!("rate_limited"));
+            limited = true;
+            break;
+        }
+        assert_eq!(response.status(), 201);
+    }
+    assert!(limited, "expected a 429 within 12 creations");
+    let other_ip = send(
+        &app.app,
+        attach_ip(
+            plain_request(Method::POST, "/api/projects/preset/booking"),
+            "203.0.113.151",
+        ),
+    )
+    .await;
+    assert_eq!(other_ip.status(), 201);
+}
+
+async fn ai_mock_handler(
+    axum::extract::State(queue): axum::extract::State<
+        std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<Value>>>,
+    >,
+    axum::Json(_body): axum::Json<Value>,
+) -> axum::Json<Value> {
+    let reply = queue
+        .lock()
+        .expect("lock")
+        .pop_front()
+        .unwrap_or_else(|| json!({ "error": "no reply" }));
+    axum::Json(json!({
+        "choices": [{ "message": { "role": "assistant", "content": reply.to_string() } }]
+    }))
+}
+
+async fn spawn_ai_mock(replies: Vec<Value>) -> String {
+    let queue = std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::from(
+        replies,
+    )));
+    let app = axum::Router::new()
+        .route("/chat/completions", axum::routing::post(ai_mock_handler))
+        .with_state(queue);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind ai mock");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    format!("http://{addr}")
+}
+
+fn ai_config(base_url: &str) -> api_server::Config {
+    let mut config = api_server::Config::for_tests(PUBLIC_ORIGIN);
+    config.fireworks_api_key = "test-key".to_owned();
+    config.fireworks_base_url = base_url.to_owned();
+    config.fireworks_model_text = "accounts/fireworks/models/test-text".to_owned();
+    config.fireworks_model_vision = "accounts/fireworks/models/test-vision".to_owned();
+    config
+}
+
+fn revised_blueprint_json() -> Value {
+    let mut value = common::blueprint_json();
+    value["resources"][0]["fields"]
+        .as_array_mut()
+        .expect("fields")
+        .push(json!({
+            "name": "loyalty_points",
+            "type": "integer",
+            "required": false,
+            "nullable": false,
+            "read_only": false,
+            "unique": false,
+            "default": 0,
+            "description": "Points earned on past orders",
+            "provenance": "schema_verified"
+        }));
+    value["endpoints"][0]["summary"] = json!("List every customer");
+    value["screens"]
+        .as_array_mut()
+        .expect("screens")
+        .push(json!({
+            "id": "loyalty",
+            "name": "Loyalty",
+            "endpoint_ids": ["customers.list"],
+            "provenance": "user_edited"
+        }));
+    value
+}
+
+#[sqlx::test]
+async fn revise_project_creates_version_preserves_records_and_supports_rollback(pool: PgPool) {
+    let ai_base = spawn_ai_mock(vec![revised_blueprint_json()]).await;
+    let app = setup_with_config(&pool, blueprint(), ai_config(&ai_base)).await;
+
+    // Existing records must survive the revision untouched.
+    let response = app
+        .mock(
+            Method::POST,
+            "/orders",
+            Some(&json!({ "customer_id": 1, "status": "paid", "total": 5 })),
+            None,
+        )
+        .await;
+    assert_eq!(response.status(), 201);
+
+    // Owner cookie and Origin are both required.
+    let response = send(
+        &app.app,
+        json_request(
+            Method::POST,
+            &format!("/api/projects/{}/revise", app.project_id),
+            &json!({ "prompt": "Add loyalty points" }),
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 403);
+    let mut no_origin = json_request(
+        Method::POST,
+        &format!("/api/projects/{}/revise", app.project_id),
+        &json!({ "prompt": "Add loyalty points" }),
+    );
+    no_origin
+        .headers_mut()
+        .insert("cookie", app.cookie.parse().expect("cookie"));
+    let response = send(&app.app, no_origin).await;
+    assert_eq!(response.status(), 403);
+    let mut no_cookie = json_request(
+        Method::POST,
+        &format!("/api/projects/{}/revise", app.project_id),
+        &json!({ "prompt": "Add loyalty points" }),
+    );
+    no_cookie
+        .headers_mut()
+        .insert("origin", PUBLIC_ORIGIN.parse().expect("origin"));
+    let response = send(&app.app, no_cookie).await;
+    assert_eq!(response.status(), 401);
+
+    let response = app
+        .owner(
+            Method::POST,
+            "/revise",
+            Some(&json!({ "prompt": "Add loyalty points to customers and a loyalty screen" })),
+        )
+        .await;
+    assert_eq!(response.status(), 201);
+    let body = json_of(response).await;
+    assert_eq!(body["version"], json!(2));
+    assert!(
+        body["summary"]
+            .as_str()
+            .is_some_and(|summary| summary.contains("loyalty_points"))
+    );
+    assert!(
+        body["diff"]["added"]
+            .as_array()
+            .is_some_and(|added| added.contains(&json!("field customers.loyalty_points")))
+    );
+    assert!(
+        body["diff"]["changed"]
+            .as_array()
+            .is_some_and(|changed| changed.contains(&json!("endpoint customers.list")))
+    );
+    assert_eq!(
+        body["ai_model"],
+        json!("accounts/fireworks/models/test-text")
+    );
+    assert!(body["ai_latency_ms"].is_u64());
+
+    let view = json_of(app.owner(Method::GET, "", None).await).await;
+    assert_eq!(view["project"]["current_version"], json!(2));
+    let customers = view["blueprint"]["resources"][0]
+        .as_object()
+        .expect("customers");
+    let fields = customers["fields"].as_array().expect("fields");
+    let points = fields
+        .iter()
+        .find(|field| field["name"] == "loyalty_points")
+        .expect("loyalty_points field");
+    assert_eq!(points["provenance"], json!("ai_inferred"));
+    let id_field = fields
+        .iter()
+        .find(|field| field["name"] == "id")
+        .expect("id field");
+    assert_eq!(id_field["provenance"], json!("schema_verified"));
+
+    // Records are preserved and readable through the revised schema.
+    let response = app.mock(Method::GET, "/orders/3", None, None).await;
+    assert_eq!(response.status(), 200);
+    let response = app.mock(Method::GET, "/orders", None, None).await;
+    assert_eq!(header(&response, "x-total-count").as_deref(), Some("3"));
+    let response = app.mock(Method::GET, "/customers/1", None, None).await;
+    assert_eq!(response.status(), 200);
+    let customer = json_of(response).await;
+    assert_eq!(customer["loyalty_points"], json!(0));
+    assert_eq!(customer["name"], json!("Ava Mercer"));
+
+    let versions = json_of(app.owner(Method::GET, "/versions", None).await).await;
+    assert_eq!(versions["versions"][0]["version"], json!(2));
+    assert_eq!(versions["versions"][0]["created_by"], json!("ai_revision"));
+
+    // One-click rollback to version 1 hides the new field again.
+    let response = app
+        .owner(Method::POST, "/rollback", Some(&json!({ "to_version": 1 })))
+        .await;
+    assert_eq!(response.status(), 201);
+    assert_eq!(json_of(response).await["version"], json!(3));
+    let response = app.mock(Method::GET, "/customers/1", None, None).await;
+    assert_eq!(response.status(), 200);
+    let customer = json_of(response).await;
+    assert!(customer.get("loyalty_points").is_none());
+    assert_eq!(customer["name"], json!("Ava Mercer"));
+}
+
+#[sqlx::test]
+async fn revise_project_reports_ai_disabled_and_validation_failures(pool: PgPool) {
+    // Without an API key the endpoint reports ai_disabled.
+    let app = setup(&pool, blueprint()).await;
+    let response = app
+        .owner(
+            Method::POST,
+            "/revise",
+            Some(&json!({ "prompt": "Add a field" })),
+        )
+        .await;
+    assert_eq!(response.status(), 503);
+    assert_eq!(json_of(response).await["code"], json!("ai_disabled"));
+
+    // The model gets one corrective retry, then the request fails visibly.
+    let mut invalid = revised_blueprint_json();
+    invalid["endpoints"][0]["path"] = json!("/wrong");
+    let ai_base = spawn_ai_mock(vec![invalid.clone(), invalid]).await;
+    let app = app.rebuild_with_config(ai_config(&ai_base));
+    let response = app
+        .owner(
+            Method::POST,
+            "/revise",
+            Some(&json!({ "prompt": "Break the blueprint" })),
+        )
+        .await;
+    assert_eq!(response.status(), 422);
+    let body = json_of(response).await;
+    assert_eq!(body["code"], json!("validation_failed"));
+    assert!(
+        body["errors"]
+            .as_array()
+            .is_some_and(|errors| !errors.is_empty())
+    );
+
+    let response = app
+        .owner(Method::POST, "/revise", Some(&json!({ "prompt": "  " })))
+        .await;
+    assert_eq!(response.status(), 422);
+}
+
+#[sqlx::test]
+async fn ai_input_modes_through_api_with_mock_provider(pool: PgPool) {
+    // Notes mode: everything is AI-inferred.
+    let ai_base = spawn_ai_mock(vec![common::blueprint_json(), common::blueprint_json()]).await;
+    let app = setup_with_config(&pool, blueprint(), ai_config(&ai_base)).await;
+    let response = send(
+        &app.app,
+        attach_ip(
+            json_request(
+                Method::POST,
+                "/api/projects",
+                &json!({ "source": { "kind": "notes", "text": "A shop API for customers and orders." } }),
+            ),
+            "203.0.113.60",
+        ),
+    )
+    .await;
+    let status = response.status();
+    let body = json_of(response).await;
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(body["import_report"]["kind"], json!("notes"));
+    assert_eq!(body["import_report"]["verified_items"], json!(0));
+    assert!(
+        body["import_report"]["inferred_items"]
+            .as_u64()
+            .unwrap_or(0)
+            > 10
+    );
+    assert_eq!(
+        body["import_report"]["ai_model"],
+        json!("accounts/fireworks/models/test-text")
+    );
+
+    // Image mode: multipart upload goes to the vision model.
+    let boundary = "----mocksmithimage";
+    let mut png_body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"kind\"\r\n\r\nimage\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"screen.png\"\r\nContent-Type: image/png\r\n\r\n"
+    )
+    .into_bytes();
+    png_body.extend_from_slice(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0]);
+    png_body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/api/projects")
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(png_body))
+        .expect("request");
+    let response = send(&app.app, attach_ip(request, "203.0.113.61")).await;
+    assert_eq!(response.status(), 201);
+    let body = json_of(response).await;
+    assert_eq!(body["import_report"]["kind"], json!("image"));
+    assert_eq!(
+        body["import_report"]["ai_model"],
+        json!("accounts/fireworks/models/test-vision")
+    );
+    let project_id = body["project"]["id"].as_str().expect("id").to_owned();
+    let response = send(
+        &app.app,
+        attach_ip(
+            plain_request(Method::GET, &format!("/api/m/{project_id}/customers")),
+            "203.0.113.62",
+        ),
+    )
+    .await;
+    assert_eq!(response.status(), 200);
+    assert_eq!(header(&response, "x-total-count").as_deref(), Some("2"));
+}

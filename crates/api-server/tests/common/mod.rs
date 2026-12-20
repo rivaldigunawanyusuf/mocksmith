@@ -308,6 +308,17 @@ pub fn header(response: &Response<Body>, name: &str) -> Option<String> {
 }
 
 impl TestApp {
+    /// Rebuilds the router with a different config while keeping the same project.
+    pub fn rebuild_with_config(&self, config: Config) -> TestApp {
+        TestApp {
+            app: build_app(config, self.pool.clone()),
+            pool: self.pool.clone(),
+            project_id: self.project_id.clone(),
+            cookie: self.cookie.clone(),
+            counter: self.counter.clone(),
+        }
+    }
+
     pub fn mock_uri(&self, path: &str) -> String {
         format!("/api/m/{}{}", self.project_id, path)
     }

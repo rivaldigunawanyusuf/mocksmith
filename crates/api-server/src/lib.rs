@@ -26,17 +26,32 @@ pub struct ServerState {
     pub router: AppState,
     /// Drift verification runs: 3 per project per hour.
     pub verify_limiter: Arc<DefaultKeyedRateLimiter<String>>,
+    /// Project creation: 10 per hour per IP hash.
+    pub create_limiter: Arc<DefaultKeyedRateLimiter<String>>,
+    /// Fireworks client; AI features report a clear error when it is not configured.
+    pub ai_client: Option<Arc<ai_analyzer::FireworksClient>>,
 }
 
 impl ServerState {
     pub fn new(config: Config, pool: PgPool) -> Self {
         let router = AppState::new(pool.clone(), config.router_config());
         let burst = NonZeroU32::new(3).unwrap_or(NonZeroU32::MIN);
+        let create_burst = NonZeroU32::new(10).unwrap_or(NonZeroU32::MIN);
+        let ai_client = ai_analyzer::FireworksClient::new(ai_analyzer::FireworksConfig {
+            api_key: config.fireworks_api_key.clone(),
+            base_url: config.fireworks_base_url.clone(),
+            model_text: config.fireworks_model_text.clone(),
+            model_vision: config.fireworks_model_vision.clone(),
+        })
+        .ok()
+        .map(Arc::new);
         Self {
             pool,
             config: Arc::new(config),
             router,
             verify_limiter: Arc::new(RateLimiter::keyed(Quota::per_hour(burst))),
+            create_limiter: Arc::new(RateLimiter::keyed(Quota::per_hour(create_burst))),
+            ai_client,
         }
     }
 }
