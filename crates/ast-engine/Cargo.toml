@@ -22,4 +22,5 @@ serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 url.workspace = true
+sqlparser.workspace = true
 tokio.workspace = true

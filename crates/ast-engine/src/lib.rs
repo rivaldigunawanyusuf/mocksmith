@@ -6,6 +6,7 @@
 
 pub mod extract;
 pub mod github;
+pub mod importers;
 
 pub use extract::{
     ExtractedEndpoint, ExtractedField, ExtractedType, ScanReport, UnresolvedCall, scan_files,
@@ -15,3 +16,4 @@ pub use github::{
     ALLOWED_HOSTS, ExtractedArchive, FetchError, FetchedRepo, ParsedRepoUrl, RepoFile, RepoLimits,
     extract_tarball, fetch_repo_files, parse_github_url, tarball_url, validate_host,
 };
+pub use importers::{ImportError, openapi, prisma, sql};
