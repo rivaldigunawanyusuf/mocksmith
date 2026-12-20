@@ -180,9 +180,11 @@ fn scan_with_language(
     };
     let root = tree.root_node();
 
-    // Pass 1: find axios.create({ baseURL }) bindings.
+    // Pass 1: find axios.create({ baseURL }) bindings and env-based base URLs.
     let mut axios_bases: BTreeMap<String, Option<String>> = BTreeMap::new();
+    let mut env_bases: BTreeSet<String> = BTreeSet::new();
     collect_axios_bases(root, source, &mut axios_bases);
+    collect_env_bases(root, source, &mut env_bases);
 
     // Pass 2: collect calls and type declarations.
     let mut seen_routes: BTreeSet<(HttpMethod, String)> = BTreeSet::new();
@@ -193,6 +195,7 @@ fn scan_with_language(
         file,
         line_offset,
         &axios_bases,
+        &env_bases,
         &mut report,
         &mut seen_routes,
         &mut seen_types,
@@ -224,6 +227,42 @@ fn collect_axios_bases(node: Node<'_>, source: &str, bases: &mut BTreeMap<String
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
         collect_axios_bases(child, source, bases);
+    }
+}
+
+fn collect_env_bases(node: Node<'_>, source: &str, env_bases: &mut BTreeSet<String>) {
+    if node.kind() == "variable_declarator"
+        && let (Some(name_node), Some(value)) = (
+            node.child_by_field_name("name"),
+            node.child_by_field_name("value"),
+        )
+        && name_node.kind() == "identifier"
+        && is_env_expression(value, source)
+    {
+        env_bases.insert(node_text(name_node, source).to_owned());
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        collect_env_bases(child, source, env_bases);
+    }
+}
+
+fn is_env_expression(node: Node<'_>, source: &str) -> bool {
+    let text = node_text(node, source).trim();
+    text.starts_with("import.meta.env") || text.starts_with("process.env")
+}
+
+fn is_env_base_expression(node: Node<'_>, source: &str, env_bases: &BTreeSet<String>) -> bool {
+    match node.kind() {
+        "identifier" => env_bases.contains(node_text(node, source)),
+        "member_expression" => is_env_expression(node, source),
+        "parenthesized_expression" => {
+            let mut cursor = node.walk();
+            node.named_children(&mut cursor)
+                .next()
+                .is_some_and(|inner| is_env_base_expression(inner, source, env_bases))
+        }
+        _ => false,
     }
 }
 
@@ -262,6 +301,7 @@ fn collect_nodes(
     file: &str,
     line_offset: usize,
     axios_bases: &BTreeMap<String, Option<String>>,
+    env_bases: &BTreeSet<String>,
     report: &mut ScanReport,
     seen_routes: &mut BTreeSet<(HttpMethod, String)>,
     seen_types: &mut BTreeSet<String>,
@@ -274,6 +314,7 @@ fn collect_nodes(
                 file,
                 line_offset,
                 axios_bases,
+                env_bases,
                 report,
                 seen_routes,
             );
@@ -302,6 +343,7 @@ fn collect_nodes(
             file,
             line_offset,
             axios_bases,
+            env_bases,
             report,
             seen_routes,
             seen_types,
@@ -315,6 +357,7 @@ fn analyze_call(
     file: &str,
     line_offset: usize,
     axios_bases: &BTreeMap<String, Option<String>>,
+    env_bases: &BTreeSet<String>,
     report: &mut ScanReport,
     seen_routes: &mut BTreeSet<(HttpMethod, String)>,
 ) {
@@ -353,7 +396,7 @@ fn analyze_call(
             _ => HttpMethod::Get,
         };
         let raw_url = node_text(first, source).to_owned();
-        match url_from_expression(first, source, None) {
+        match url_from_expression(first, source, None, env_bases) {
             Some(path) => push_endpoint(
                 report,
                 seen_routes,
@@ -458,7 +501,7 @@ fn analyze_call(
         };
 
     let raw_url = node_text(url_node, source).to_owned();
-    match url_from_expression(url_node, source, base_for_url.as_deref()) {
+    match url_from_expression(url_node, source, base_for_url.as_deref(), env_bases) {
         Some(path) => push_endpoint(
             report,
             seen_routes,
@@ -567,7 +610,12 @@ fn unquote(text: &str) -> Option<String> {
 }
 
 /// Resolves a URL expression into a normalized path template, or `None` when dynamic.
-fn url_from_expression(node: Node<'_>, source: &str, base: Option<&str>) -> Option<String> {
+fn url_from_expression(
+    node: Node<'_>,
+    source: &str,
+    base: Option<&str>,
+    env_bases: &BTreeSet<String>,
+) -> Option<String> {
     match node.kind() {
         "string" => {
             let value = unquote(node_text(node, source))?;
@@ -577,7 +625,7 @@ fn url_from_expression(node: Node<'_>, source: &str, base: Option<&str>) -> Opti
             }
             Some(normalize_path(base, &value))
         }
-        "template_string" => template_string_path(node, source, base),
+        "template_string" => template_string_path(node, source, base, env_bases),
         "binary_expression" => {
             let left = node.child_by_field_name("left")?;
             let right = node.child_by_field_name("right")?;
@@ -588,7 +636,12 @@ fn url_from_expression(node: Node<'_>, source: &str, base: Option<&str>) -> Opti
             if operator != "+" {
                 return None;
             }
-            let left_text = url_from_expression(left, source, base)?;
+            if is_env_base_expression(left, source, env_bases)
+                && let Some(path) = url_from_expression(right, source, None, env_bases)
+            {
+                return Some(path);
+            }
+            let left_text = url_from_expression(left, source, base, env_bases)?;
             let right_name = if right.kind() == "identifier" {
                 node_text(right, source)
             } else if right.kind() == "member_expression" {
@@ -606,22 +659,37 @@ fn url_from_expression(node: Node<'_>, source: &str, base: Option<&str>) -> Opti
         "parenthesized_expression" => {
             let mut cursor = node.walk();
             let inner = node.named_children(&mut cursor).next()?;
-            url_from_expression(inner, source, base)
+            url_from_expression(inner, source, base, env_bases)
         }
         _ => None,
     }
 }
 
-fn template_string_path(node: Node<'_>, source: &str, base: Option<&str>) -> Option<String> {
+fn template_string_path(
+    node: Node<'_>,
+    source: &str,
+    base: Option<&str>,
+    env_bases: &BTreeSet<String>,
+) -> Option<String> {
     let mut cursor = node.walk();
     let mut out = String::new();
     let mut dynamic = false;
+    let mut first_substitution = true;
     for child in node.named_children(&mut cursor) {
         match child.kind() {
-            "string_fragment" | "escape_sequence" => out.push_str(node_text(child, source)),
+            "string_fragment" | "escape_sequence" => {
+                first_substitution = false;
+                out.push_str(node_text(child, source));
+            }
             "template_substitution" => {
                 let mut inner_cursor = child.walk();
                 let expression = child.named_children(&mut inner_cursor).next()?;
+                let is_first = first_substitution;
+                first_substitution = false;
+                // A leading env-based base URL is removed from the path template.
+                if is_first && is_env_base_expression(expression, source, env_bases) {
+                    continue;
+                }
                 let name = if expression.kind() == "identifier" {
                     node_text(expression, source).to_owned()
                 } else if expression.kind() == "member_expression" {

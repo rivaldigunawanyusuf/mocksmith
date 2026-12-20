@@ -260,12 +260,15 @@ pub fn key_string(value: &Value) -> Option<String> {
 
 /// Fills server-managed timestamps on create when the resource declares them as read-only.
 pub fn apply_create_timestamps(resource: &Resource, values: &mut Map<String, Value>, now: &str) {
-    for name in ["created_at", "updated_at"] {
-        if let Some(field) = resource.field(name)
-            && field.read_only
-            && !values.contains_key(name)
+    // Server-managed read-only datetimes (created_at, updated_at, placed_at, sold_at, ...) are
+    // filled on create unless the schema gives them an explicit default.
+    for field in &resource.fields {
+        if field.read_only
+            && field.ty == FieldType::Datetime
+            && field.default.is_none()
+            && !values.contains_key(&field.name)
         {
-            values.insert(name.to_owned(), Value::String(now.to_owned()));
+            values.insert(field.name.clone(), Value::String(now.to_owned()));
         }
     }
 }
@@ -477,6 +480,5 @@ mod tests {
         assert!(!values.contains_key("updated_at"));
         apply_update_timestamp(&resource, &mut values, "2026-12-21T04:00:00Z");
         assert!(!values.contains_key("updated_at"));
-        let _ = (Provenance::SchemaVerified, SeedSource::Fixture);
     }
 }

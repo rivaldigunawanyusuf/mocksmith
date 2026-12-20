@@ -1,0 +1,27 @@
+{
+  "calls": [
+    { "file": "storefront.ts", "method": "GET", "path": "/catalog" },
+    { "file": "storefront.ts", "method": "GET", "path": "/catalog/{id}" },
+    { "file": "storefront.ts", "method": "POST", "path": "/api/v1/cart/items" },
+    { "file": "storefront.ts", "method": "PATCH", "path": "/api/v1/cart/items/{id}" },
+    { "file": "storefront.ts", "method": "DELETE", "path": "/api/v2/cart/items/{id}" },
+    { "file": "storefront.ts", "method": "GET", "path": "/api/v2/recommendations" },
+    { "file": "storefront.ts", "method": "POST", "path": "/api/v1/orders" },
+    { "file": "checkout.tsx", "method": "GET", "path": "/api/v1/orders/active" },
+    { "file": "checkout.tsx", "method": "DELETE", "path": "/api/v1/orders/{id}" },
+    { "file": "checkout.tsx", "method": "PUT", "path": "/api/v1/orders/{id}" },
+    { "file": "cart.svelte", "method": "GET", "path": "/cart-api/carts/{id}" },
+    { "file": "cart.svelte", "method": "POST", "path": "/cart-api/carts/{cartId}/items" },
+    { "file": "profile.vue", "method": "GET", "path": "/api/v1/profile" },
+    { "file": "profile.vue", "method": "PUT", "path": "/api/v1/profile" },
+    { "file": "legacy.js", "method": "GET", "path": "/api/legacy/ping" },
+    { "file": "legacy.js", "method": "DELETE", "path": "/api/legacy/records/{id}" },
+    { "file": "legacy.js", "method": "POST", "path": "/api/legacy/records" },
+    { "file": "env-process.ts", "method": "GET", "path": "/invoices" },
+    { "file": "env-process.ts", "method": "GET", "path": "/invoices/{id}" }
+  ],
+  "unresolved": [
+    { "file": "storefront.ts", "count": 1 },
+    { "file": "profile.vue", "count": 1 }
+  ]
+}
