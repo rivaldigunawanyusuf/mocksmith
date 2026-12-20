@@ -78,6 +78,9 @@ pub enum ErrorCode {
     AiDisabled,
     ChaosForcedError,
     ChaosForcedValidation,
+    InternalError,
+    UriTooLong,
+    AuthDisabled,
 }
 
 impl ErrorCode {
@@ -104,6 +107,9 @@ impl ErrorCode {
             Self::AiDisabled,
             Self::ChaosForcedError,
             Self::ChaosForcedValidation,
+            Self::InternalError,
+            Self::UriTooLong,
+            Self::AuthDisabled,
         ]
     }
 
@@ -130,6 +136,9 @@ impl ErrorCode {
             Self::AiDisabled => "ai_disabled",
             Self::ChaosForcedError => "chaos_forced_error",
             Self::ChaosForcedValidation => "chaos_forced_validation",
+            Self::InternalError => "internal_error",
+            Self::UriTooLong => "uri_too_long",
+            Self::AuthDisabled => "auth_disabled",
         }
     }
 
@@ -148,7 +157,9 @@ impl ErrorCode {
             Self::UpstreamFailed => 502,
             Self::UpstreamTimeout => 504,
             Self::AiDisabled => 503,
-            Self::ChaosForcedError => 500,
+            Self::ChaosForcedError | Self::InternalError => 500,
+            Self::UriTooLong => 414,
+            Self::AuthDisabled => 400,
         }
     }
 
@@ -175,6 +186,9 @@ impl ErrorCode {
             Self::AiDisabled => "AI features are disabled",
             Self::ChaosForcedError => "Forced server error",
             Self::ChaosForcedValidation => "Forced validation error",
+            Self::InternalError => "Internal server error",
+            Self::UriTooLong => "URI too long",
+            Self::AuthDisabled => "Mock auth is disabled",
         }
     }
 }

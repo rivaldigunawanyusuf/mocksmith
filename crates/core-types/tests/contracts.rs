@@ -5,7 +5,7 @@ use core_types::{
     ApiError, ChaosConfig, ChaosEffect, EndpointChaos, ErrorCode, HelloEvent, HttpMethod, Origin,
     ProblemDetails, RecordOp, RecordsChangedEvent, SseEvent, TrafficEvent, VersionAuthor,
 };
-use serde_json::json;
+use serde_json::{Map, json};
 use time::macros::datetime;
 
 #[test]
@@ -21,6 +21,12 @@ fn traffic_event_serializes_with_contract_keys() {
         simulated_delay_ms: 1500,
         chaos: vec![ChaosEffect::RequireAuth, ChaosEffect::Delay],
         origin: Origin::External,
+        resource: Some("orders".to_owned()),
+        screen_ids: vec!["home".to_owned()],
+        request_headers: Map::new(),
+        request_body_preview: None,
+        response_body_preview: Some("{\"ok\":true}".to_owned()),
+        response_size_bytes: 11,
     };
     let value = serde_json::to_value(&event).expect("serializes");
     assert_eq!(value["received_at"], json!("2026-12-21T03:00:00Z"));
@@ -47,6 +53,12 @@ fn sse_events_expose_names_and_untagged_payloads() {
         simulated_delay_ms: 0,
         chaos: Vec::new(),
         origin: Origin::Mcp,
+        resource: None,
+        screen_ids: Vec::new(),
+        request_headers: Map::new(),
+        request_body_preview: None,
+        response_body_preview: None,
+        response_size_bytes: 0,
     });
     assert_eq!(event.event_name(), "request");
     let payload = event.payload().expect("payload serializes");
@@ -115,7 +127,10 @@ fn error_codes_have_stable_strings_and_statuses() {
     assert_eq!(ErrorCode::AiDisabled.status(), 503);
     assert_eq!(ErrorCode::ChaosForcedError.status(), 500);
     assert_eq!(ErrorCode::ChaosForcedValidation.status(), 422);
-    assert_eq!(ErrorCode::all().len(), 21);
+    assert_eq!(ErrorCode::all().len(), 24);
+    assert_eq!(ErrorCode::AuthDisabled.status(), 400);
+    assert_eq!(ErrorCode::InternalError.status(), 500);
+    assert_eq!(ErrorCode::UriTooLong.status(), 414);
 }
 
 #[test]

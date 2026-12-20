@@ -5,7 +5,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use time::OffsetDateTime;
 
 use crate::blueprint::HttpMethod;
@@ -160,6 +160,23 @@ pub struct TrafficEvent {
     #[serde(default)]
     pub chaos: Vec<ChaosEffect>,
     pub origin: Origin,
+    /// Table node ID for the Flow Map: the resource name, when the request matched one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<String>,
+    /// Screen node IDs whose `endpoint_ids` include the matched endpoint.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub screen_ids: Vec<String>,
+    /// Request headers with sensitive values redacted.
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub request_headers: Map<String, Value>,
+    /// Redacted request body summary, truncated for the inspector.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_body_preview: Option<String>,
+    /// Response body summary, truncated for the inspector.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub response_body_preview: Option<String>,
+    #[serde(default)]
+    pub response_size_bytes: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

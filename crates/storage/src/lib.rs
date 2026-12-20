@@ -10,7 +10,7 @@ pub mod versions;
 use std::time::Duration;
 
 use serde_json::Value;
-use sqlx::PgPool;
+pub use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use thiserror::Error;
 
