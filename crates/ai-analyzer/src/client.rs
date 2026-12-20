@@ -175,20 +175,23 @@ impl FireworksClient {
                 .chars()
                 .take(200)
                 .collect::<String>();
+            // Provider bodies can carry account or billing text, so they stay in server logs only.
+            tracing::warn!(status = status.as_u16(), detail = %detail.trim(), "AI provider request failed");
             last_error = match status.as_u16() {
                 401 | 403 => {
                     return Err(AiError::Upstream(
                         "the AI provider rejected the configured credentials".to_owned(),
                     ));
                 }
-                code => AiError::Upstream(format!(
-                    "provider returned status {code}{}",
-                    if detail.is_empty() {
-                        String::new()
-                    } else {
-                        format!(": {}", detail.trim())
-                    }
-                )),
+                429 => AiError::Upstream(
+                    "the AI service is at capacity right now, please try again in a few minutes"
+                        .to_owned(),
+                ),
+                code if code >= 500 => AiError::Upstream(
+                    "the AI service is temporarily unavailable, please try again shortly"
+                        .to_owned(),
+                ),
+                code => AiError::Upstream(format!("the AI service returned status {code}")),
             };
             if retryable && attempt + 1 < MAX_ATTEMPTS {
                 tokio::time::sleep(RETRY_DELAY).await;

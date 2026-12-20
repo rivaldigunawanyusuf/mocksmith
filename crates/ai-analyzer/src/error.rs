@@ -32,10 +32,7 @@ impl From<AiError> for ApiError {
                 ErrorCode::UpstreamTimeout,
                 "the AI provider did not respond in time",
             ),
-            AiError::Upstream(reason) => ApiError::new(
-                ErrorCode::UpstreamFailed,
-                format!("the AI provider request failed: {reason}"),
-            ),
+            AiError::Upstream(reason) => ApiError::new(ErrorCode::UpstreamFailed, reason),
             AiError::InvalidResponse(reason) => ApiError::new(
                 ErrorCode::UpstreamFailed,
                 format!("the AI response could not be parsed: {reason}"),
