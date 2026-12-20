@@ -10,3 +10,18 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+core-types.workspace = true
+storage.workspace = true
+mock-router.workspace = true
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+time.workspace = true
+uuid.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+sqlx.workspace = true
