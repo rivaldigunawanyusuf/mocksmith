@@ -248,7 +248,8 @@ export class WorkspaceState {
 	}
 
 	private firePulse(event: TrafficEvent, endpointId: string): void {
-		const tone: Pulse['tone'] = event.status >= 500 ? 'err' : event.status >= 400 ? 'warn' : 'ok';
+		// Any client or server error pulses red so failures read instantly on the map.
+		const tone: Pulse['tone'] = event.status >= 400 ? 'err' : 'ok';
 		const edges = this.edgesFor(event, endpointId);
 		if (edges.length === 0) return;
 		const now = Date.now();

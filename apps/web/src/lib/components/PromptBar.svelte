@@ -160,7 +160,7 @@
 			bind:value={prompt}
 			onkeydown={onkeydown}
 			disabled={submitting}
-			placeholder="Describe a change, for example: add loyalty_points to customers"
+			placeholder="Describe a change, e.g. add loyalty_points to customers"
 			class="h-9 min-w-0 flex-1 bg-transparent text-[13px] text-ink placeholder:text-ink-3 focus:outline-none disabled:opacity-60"
 		/>
 		<span class="hidden shrink-0 font-mono text-[11px] text-ink-3 sm:inline">

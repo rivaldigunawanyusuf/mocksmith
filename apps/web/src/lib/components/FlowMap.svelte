@@ -116,14 +116,33 @@
 		const nextNodes: FlowNode[] = [];
 		const nextEdges: Edge[] = [];
 
+		// Endpoints sit in a grid with one column per resource so large APIs stay readable.
+		const groups = new Map<string, typeof blueprint.endpoints>();
+		for (const endpoint of blueprint.endpoints) {
+			const key = endpoint.resource ?? '';
+			const group = groups.get(key);
+			if (group) group.push(endpoint);
+			else groups.set(key, [endpoint]);
+		}
+		let endpointColumns = [...groups.values()];
+		const tallest = Math.max(1, ...endpointColumns.map((column) => column.length));
+		if (endpointColumns.length > 8 || tallest > 12) {
+			const rowsPerColumn = Math.max(8, Math.ceil(blueprint.endpoints.length / 6));
+			const ordered = endpointColumns.flat();
+			endpointColumns = [];
+			for (let start = 0; start < ordered.length; start += rowsPerColumn) {
+				endpointColumns.push(ordered.slice(start, start + rowsPerColumn));
+			}
+		}
+		const endpointRows = Math.max(1, ...endpointColumns.map((column) => column.length));
+		const endpointColumnWidth = 280;
+		const endpointLeft = 340;
+		const tableLeft = endpointLeft + Math.max(1, endpointColumns.length) * endpointColumnWidth + 120;
+		const endpointPosition = new Map<string, { x: number; y: number }>();
+
 		// Screens column
 		const screens: Screen[] = blueprint.screens;
-		const maxRows = Math.max(
-			screens.length,
-			blueprint.endpoints.length,
-			blueprint.resources.length,
-			1
-		);
+		const maxRows = Math.max(screens.length, endpointRows, blueprint.resources.length, 1);
 		const screenSpacing = 92;
 		const screenOffset = ((maxRows - screens.length) * screenSpacing) / 2;
 		screens.forEach((screen, index) => {
@@ -144,10 +163,18 @@
 			});
 		});
 
-		// Endpoints column
+		// Endpoints grid
 		const endpointSpacing = 88;
-		const endpointOffset = ((maxRows - blueprint.endpoints.length) * endpointSpacing) / 2;
-		blueprint.endpoints.forEach((endpoint, index) => {
+		const endpointOffset = ((maxRows - endpointRows) * endpointSpacing) / 2;
+		endpointColumns.forEach((column, columnIndex) => {
+			column.forEach((endpoint, rowIndex) => {
+				endpointPosition.set(endpoint.id, {
+					x: endpointLeft + columnIndex * endpointColumnWidth,
+					y: endpointOffset + rowIndex * endpointSpacing
+				});
+			});
+		});
+		blueprint.endpoints.forEach((endpoint) => {
 			const id = `e:${endpoint.id}`;
 			const touching = pairs
 				.map(([source, target], pairIndex) => ({ source, target, pairIndex }))
@@ -169,7 +196,7 @@
 			nextNodes.push({
 				id,
 				type: 'endpoint',
-				position: { x: 340, y: endpointOffset + index * endpointSpacing },
+				position: endpointPosition.get(endpoint.id) ?? { x: endpointLeft, y: 0 },
 				data: {
 					kind: 'endpoint',
 					endpointId: endpoint.id,
@@ -195,7 +222,7 @@
 			nextNodes.push({
 				id,
 				type: 'table',
-				position: { x: 760, y: tableOffset + index * tableSpacing },
+				position: { x: tableLeft, y: tableOffset + index * tableSpacing },
 				data: {
 					kind: 'table',
 					resourceName: resource.name,
