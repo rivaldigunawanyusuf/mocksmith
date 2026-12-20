@@ -84,7 +84,7 @@ Chaos is mutable project state (`projects.chaos`), not part of versioned bluepri
 
 ## Guardrails
 
-- Mock rate limits: 30 req/s sustained with burst 60 per client IP hash per project, and 300 req/s per project. Auth routes: 10 per minute per IP hash per project. Project creation: 10 per hour per IP hash. Drift runs: 3 per project per hour.
+- Mock rate limits: 30 req/s sustained with burst 60 per client IP hash per project, and 300 req/s per project. Auth routes: 10 per minute per IP hash per project. Project creation: 30 per hour per IP hash. Drift runs: 3 per project per hour.
 - Mock body cap 256 KB, path 512 characters, query 2 KB. Log bodies are redacted and truncated to 16 KB.
 - Record caps: 1,000 per resource and 5,000 per project.
 - Request logs keep the latest 500 rows per project. A background task prunes logs every minute and deletes expired projects every ten minutes.

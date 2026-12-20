@@ -2261,7 +2261,7 @@ async fn create_project_rate_limit_ten_per_hour(pool: PgPool) {
     let app = setup(&pool, blueprint()).await;
     let ip = "203.0.113.150";
     let mut limited = false;
-    for index in 0..12 {
+    for index in 0..32 {
         let response = send(
             &app.app,
             attach_ip(
@@ -2271,14 +2271,14 @@ async fn create_project_rate_limit_ten_per_hour(pool: PgPool) {
         )
         .await;
         if response.status() == 429 {
-            assert!(index >= 10, "limited too early at {index}");
+            assert!(index >= 30, "limited too early at {index}");
             assert_eq!(json_of(response).await["code"], json!("rate_limited"));
             limited = true;
             break;
         }
         assert_eq!(response.status(), 201);
     }
-    assert!(limited, "expected a 429 within 12 creations");
+    assert!(limited, "expected a 429 within 32 creations");
     let other_ip = send(
         &app.app,
         attach_ip(

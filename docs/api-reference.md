@@ -38,7 +38,7 @@ Creating a project sets `ms_owner_<project_id>=<token>; HttpOnly; SameSite=Stric
 | `POST /api/projects` | Create a project from any input source (below). Returns `201` and `Set-Cookie`. |
 | `POST /api/mcp/{project_id}` | MCP JSON-RPC endpoint. `GET` returns `405`. |
 
-Project creation is limited to 10 per hour per IP hash.
+Project creation is limited to 30 per hour per IP hash.
 
 ### Create project body
 
