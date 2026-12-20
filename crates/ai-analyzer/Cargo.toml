@@ -1,0 +1,12 @@
+[package]
+name = "ai-analyzer"
+description = "Fireworks inference client for blueprint enrichment and natural language revisions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

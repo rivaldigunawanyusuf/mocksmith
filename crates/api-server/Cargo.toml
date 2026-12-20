@@ -1,0 +1,12 @@
+[package]
+name = "api-server"
+description = "Mocksmith HTTP server: management API, mock router, MCP endpoint, and static web app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

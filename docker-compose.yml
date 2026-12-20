@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: mocksmith
+      POSTGRES_PASSWORD: mocksmith
+      POSTGRES_DB: mocksmith
+    ports:
+      - "5432:5432"
+    volumes:
+      - mocksmith_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mocksmith -d mocksmith"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mocksmith_pgdata:

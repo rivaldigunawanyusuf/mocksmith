@@ -1,0 +1,12 @@
+[package]
+name = "ast-engine"
+description = "Deterministic importers that compile SQL, TypeScript, and repository inputs into blueprints"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

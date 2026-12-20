@@ -1,0 +1,12 @@
+[package]
+name = "mock-router"
+description = "Universal mock router: route matching, chaos, validation, and CRUD over project blueprints"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

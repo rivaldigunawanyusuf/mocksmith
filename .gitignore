@@ -1,0 +1,38 @@
+# Local AI workspace (never committed)
+.ai/
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Private submission assets (proof screenshots, video takes, notes)
+submission/
+video-studio/
+
+# Local agent settings
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Rust
+target/
+**/*.rs.bk
+
+# Node and SvelteKit
+node_modules/
+.svelte-kit/
+.vite/
+apps/web/build/
+dist/
+coverage/
+*.tsbuildinfo
+.pnpm-store/
+
+# Benchmark raw output (commit summaries only)
+bench/raw/
+
+# OS and editor noise
+.DS_Store
+*.log
+*.swp
+.idea/
