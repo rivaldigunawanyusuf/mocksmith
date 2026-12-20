@@ -1,0 +1,1105 @@
+{
+  "schema_version": 1,
+  "name": "POS Cashier Dashboard",
+  "description": "Menu, staff, sales, and line items for a busy coffee bar register.",
+  "source": {
+    "kind": "preset",
+    "label": "POS Cashier Dashboard preset"
+  },
+  "auth": {
+    "enabled": true,
+    "token_ttl_secs": 3600
+  },
+  "resources": [
+    {
+      "name": "categories",
+      "label": "Categories",
+      "description": "Menu categories shown on the register",
+      "primary_key": "id",
+      "id_strategy": "increment",
+      "fields": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": true,
+          "unique": true,
+          "description": "Primary key assigned by the server",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Category name on the register grid",
+          "provenance": "schema_verified",
+          "max_length": 40
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false,
+          "nullable": true,
+          "read_only": false,
+          "unique": false,
+          "description": "Short note for staff about what belongs in the category",
+          "provenance": "schema_verified"
+        }
+      ],
+      "seed": [
+        {
+          "id": 1,
+          "name": "Espresso",
+          "description": "Espresso-based drinks served hot or iced."
+        },
+        {
+          "id": 2,
+          "name": "Brewed Coffee",
+          "description": "Batch brew and pour-over options."
+        },
+        {
+          "id": 3,
+          "name": "Pastries",
+          "description": "Baked goods delivered fresh each morning."
+        },
+        {
+          "id": 4,
+          "name": "Merchandise",
+          "description": "Beans, mugs, and brewing tools."
+        }
+      ],
+      "seed_source": "fixture",
+      "provenance": "schema_verified"
+    },
+    {
+      "name": "products",
+      "label": "Menu Products",
+      "description": "Items that cashiers can add to a sale",
+      "primary_key": "id",
+      "id_strategy": "increment",
+      "fields": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": true,
+          "unique": true,
+          "description": "Primary key assigned by the server",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "category_id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Menu category this product appears under",
+          "provenance": "schema_verified",
+          "references": {
+            "resource": "categories",
+            "field": "id"
+          }
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Product name shown on the register button",
+          "provenance": "schema_verified",
+          "max_length": 80
+        },
+        {
+          "name": "sku",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": true,
+          "description": "Internal stock code",
+          "provenance": "schema_verified",
+          "max_length": 24
+        },
+        {
+          "name": "price",
+          "type": "number",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Menu price in US dollars",
+          "provenance": "schema_verified",
+          "min": 0
+        },
+        {
+          "name": "stock",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Units left behind the counter",
+          "provenance": "schema_verified",
+          "min": 0
+        },
+        {
+          "name": "active",
+          "type": "boolean",
+          "required": false,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Whether the product is shown on the register",
+          "provenance": "schema_verified"
+        }
+      ],
+      "seed": [
+        {
+          "id": 1,
+          "category_id": 1,
+          "name": "Espresso",
+          "sku": "ESP-001",
+          "price": 3.0,
+          "stock": 200,
+          "active": true
+        },
+        {
+          "id": 2,
+          "category_id": 1,
+          "name": "Americano",
+          "sku": "ESP-002",
+          "price": 3.75,
+          "stock": 200,
+          "active": true
+        },
+        {
+          "id": 3,
+          "category_id": 1,
+          "name": "Flat White",
+          "sku": "ESP-003",
+          "price": 4.75,
+          "stock": 180,
+          "active": true
+        },
+        {
+          "id": 4,
+          "category_id": 1,
+          "name": "Caramel Latte",
+          "sku": "ESP-004",
+          "price": 5.5,
+          "stock": 150,
+          "active": true
+        },
+        {
+          "id": 5,
+          "category_id": 2,
+          "name": "Batch Brew",
+          "sku": "BRW-001",
+          "price": 3.25,
+          "stock": 120,
+          "active": true
+        },
+        {
+          "id": 6,
+          "category_id": 2,
+          "name": "Cold Brew",
+          "sku": "BRW-002",
+          "price": 4.5,
+          "stock": 80,
+          "active": true
+        },
+        {
+          "id": 7,
+          "category_id": 2,
+          "name": "Pour Over V60",
+          "sku": "BRW-003",
+          "price": 5.0,
+          "stock": 60,
+          "active": true
+        },
+        {
+          "id": 8,
+          "category_id": 3,
+          "name": "Butter Croissant",
+          "sku": "PAS-001",
+          "price": 3.5,
+          "stock": 24,
+          "active": true
+        },
+        {
+          "id": 9,
+          "category_id": 3,
+          "name": "Blueberry Muffin",
+          "sku": "PAS-002",
+          "price": 3.25,
+          "stock": 18,
+          "active": true
+        },
+        {
+          "id": 10,
+          "category_id": 3,
+          "name": "Cinnamon Roll",
+          "sku": "PAS-003",
+          "price": 4.0,
+          "stock": 12,
+          "active": true
+        },
+        {
+          "id": 11,
+          "category_id": 4,
+          "name": "House Blend Beans 250g",
+          "sku": "MER-001",
+          "price": 14.0,
+          "stock": 30,
+          "active": true
+        },
+        {
+          "id": 12,
+          "category_id": 4,
+          "name": "Stoneware Mug",
+          "sku": "MER-002",
+          "price": 12.0,
+          "stock": 0,
+          "active": false
+        }
+      ],
+      "seed_source": "fixture",
+      "provenance": "schema_verified"
+    },
+    {
+      "name": "employees",
+      "label": "Employees",
+      "description": "Staff accounts that can operate the register",
+      "primary_key": "id",
+      "id_strategy": "increment",
+      "fields": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": true,
+          "unique": true,
+          "description": "Primary key assigned by the server",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Employee display name",
+          "provenance": "schema_verified",
+          "max_length": 80
+        },
+        {
+          "name": "email",
+          "type": "email",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": true,
+          "description": "Work email used for sign-in",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "role",
+          "type": "enum",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Permission level in the store",
+          "provenance": "schema_verified",
+          "enum_values": [
+            "cashier",
+            "barista",
+            "manager"
+          ]
+        },
+        {
+          "name": "active",
+          "type": "boolean",
+          "required": false,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Whether the account can still sign in",
+          "provenance": "schema_verified"
+        }
+      ],
+      "seed": [
+        {
+          "id": 1,
+          "name": "Dana Rivers",
+          "email": "dana.rivers@example.com",
+          "role": "manager",
+          "active": true
+        },
+        {
+          "id": 2,
+          "name": "Sam Okafor",
+          "email": "sam.okafor@example.org",
+          "role": "cashier",
+          "active": true
+        },
+        {
+          "id": 3,
+          "name": "Lena Novak",
+          "email": "lena.novak@example.com",
+          "role": "barista",
+          "active": true
+        },
+        {
+          "id": 4,
+          "name": "Theo Alvarez",
+          "email": "theo.alvarez@example.org",
+          "role": "cashier",
+          "active": false
+        }
+      ],
+      "seed_source": "fixture",
+      "provenance": "schema_verified"
+    },
+    {
+      "name": "sales",
+      "label": "Sales",
+      "description": "Completed transactions recorded at the register",
+      "primary_key": "id",
+      "id_strategy": "increment",
+      "fields": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": true,
+          "unique": true,
+          "description": "Primary key assigned by the server",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "employee_id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Cashier who rang up the sale",
+          "provenance": "schema_verified",
+          "references": {
+            "resource": "employees",
+            "field": "id"
+          }
+        },
+        {
+          "name": "customer_name",
+          "type": "string",
+          "required": false,
+          "nullable": true,
+          "read_only": false,
+          "unique": false,
+          "description": "Optional name for a named order",
+          "provenance": "schema_verified",
+          "max_length": 80
+        },
+        {
+          "name": "payment_method",
+          "type": "enum",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "How the customer paid",
+          "provenance": "schema_verified",
+          "enum_values": [
+            "cash",
+            "card",
+            "qris"
+          ]
+        },
+        {
+          "name": "total",
+          "type": "number",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Sale total in US dollars",
+          "provenance": "schema_verified",
+          "min": 0
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Current state of the sale",
+          "provenance": "schema_verified",
+          "enum_values": [
+            "completed",
+            "refunded",
+            "void"
+          ]
+        },
+        {
+          "name": "sold_at",
+          "type": "datetime",
+          "required": false,
+          "nullable": false,
+          "read_only": true,
+          "unique": false,
+          "description": "Timestamp when the sale was completed",
+          "provenance": "schema_verified"
+        }
+      ],
+      "seed": [
+        {
+          "id": 1,
+          "employee_id": 2,
+          "customer_name": "Walk-in",
+          "payment_method": "card",
+          "total": 12.0,
+          "status": "completed",
+          "sold_at": "2026-10-20T07:45:00Z"
+        },
+        {
+          "id": 2,
+          "employee_id": 2,
+          "customer_name": "Walk-in",
+          "payment_method": "cash",
+          "total": 7.25,
+          "status": "completed",
+          "sold_at": "2026-10-20T08:10:00Z"
+        },
+        {
+          "id": 3,
+          "employee_id": 3,
+          "customer_name": "Maya Stone",
+          "payment_method": "qris",
+          "total": 9.5,
+          "status": "completed",
+          "sold_at": "2026-10-20T09:02:00Z"
+        },
+        {
+          "id": 4,
+          "employee_id": 3,
+          "customer_name": null,
+          "payment_method": "card",
+          "total": 16.25,
+          "status": "completed",
+          "sold_at": "2026-10-20T10:18:00Z"
+        },
+        {
+          "id": 5,
+          "employee_id": 2,
+          "customer_name": "Leo Hartman",
+          "payment_method": "cash",
+          "total": 5.5,
+          "status": "completed",
+          "sold_at": "2026-10-20T11:30:00Z"
+        },
+        {
+          "id": 6,
+          "employee_id": 3,
+          "customer_name": "Walk-in",
+          "payment_method": "card",
+          "total": 14.0,
+          "status": "refunded",
+          "sold_at": "2026-10-20T12:05:00Z"
+        },
+        {
+          "id": 7,
+          "employee_id": 2,
+          "customer_name": "Ivy Chen",
+          "payment_method": "qris",
+          "total": 8.75,
+          "status": "completed",
+          "sold_at": "2026-10-20T13:22:00Z"
+        },
+        {
+          "id": 8,
+          "employee_id": 1,
+          "customer_name": "Walk-in",
+          "payment_method": "cash",
+          "total": 3.0,
+          "status": "completed",
+          "sold_at": "2026-10-20T14:40:00Z"
+        },
+        {
+          "id": 9,
+          "employee_id": 3,
+          "customer_name": "Nora Patel",
+          "payment_method": "card",
+          "total": 22.5,
+          "status": "completed",
+          "sold_at": "2026-10-20T15:15:00Z"
+        },
+        {
+          "id": 10,
+          "employee_id": 2,
+          "customer_name": null,
+          "payment_method": "card",
+          "total": 6.75,
+          "status": "void",
+          "sold_at": "2026-10-20T16:02:00Z"
+        }
+      ],
+      "seed_source": "fixture",
+      "provenance": "schema_verified"
+    },
+    {
+      "name": "sale_items",
+      "label": "Sale Items",
+      "description": "Line items for each register sale",
+      "primary_key": "id",
+      "id_strategy": "increment",
+      "fields": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": true,
+          "unique": true,
+          "description": "Primary key assigned by the server",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "sale_id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Sale this line belongs to",
+          "provenance": "schema_verified",
+          "references": {
+            "resource": "sales",
+            "field": "id"
+          }
+        },
+        {
+          "name": "product_id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Menu product that was sold",
+          "provenance": "schema_verified",
+          "references": {
+            "resource": "products",
+            "field": "id"
+          }
+        },
+        {
+          "name": "quantity",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Number of units sold",
+          "provenance": "schema_verified",
+          "min": 1
+        },
+        {
+          "name": "unit_price",
+          "type": "number",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Price per unit at the time of sale",
+          "provenance": "schema_verified",
+          "min": 0
+        }
+      ],
+      "seed": [
+        {
+          "id": 1,
+          "sale_id": 1,
+          "product_id": 3,
+          "quantity": 2,
+          "unit_price": 4.75
+        },
+        {
+          "id": 2,
+          "sale_id": 1,
+          "product_id": 8,
+          "quantity": 1,
+          "unit_price": 2.5
+        },
+        {
+          "id": 3,
+          "sale_id": 2,
+          "product_id": 2,
+          "quantity": 1,
+          "unit_price": 3.75
+        },
+        {
+          "id": 4,
+          "sale_id": 2,
+          "product_id": 8,
+          "quantity": 1,
+          "unit_price": 3.5
+        },
+        {
+          "id": 5,
+          "sale_id": 3,
+          "product_id": 4,
+          "quantity": 1,
+          "unit_price": 5.5
+        },
+        {
+          "id": 6,
+          "sale_id": 3,
+          "product_id": 10,
+          "quantity": 1,
+          "unit_price": 4.0
+        },
+        {
+          "id": 7,
+          "sale_id": 4,
+          "product_id": 7,
+          "quantity": 2,
+          "unit_price": 5.0
+        },
+        {
+          "id": 8,
+          "sale_id": 4,
+          "product_id": 9,
+          "quantity": 2,
+          "unit_price": 3.25
+        },
+        {
+          "id": 9,
+          "sale_id": 5,
+          "product_id": 4,
+          "quantity": 1,
+          "unit_price": 5.5
+        },
+        {
+          "id": 10,
+          "sale_id": 6,
+          "product_id": 11,
+          "quantity": 1,
+          "unit_price": 14.0
+        },
+        {
+          "id": 11,
+          "sale_id": 7,
+          "product_id": 1,
+          "quantity": 1,
+          "unit_price": 3.0
+        },
+        {
+          "id": 12,
+          "sale_id": 7,
+          "product_id": 3,
+          "quantity": 1,
+          "unit_price": 4.75
+        },
+        {
+          "id": 13,
+          "sale_id": 8,
+          "product_id": 1,
+          "quantity": 1,
+          "unit_price": 3.0
+        },
+        {
+          "id": 14,
+          "sale_id": 9,
+          "product_id": 11,
+          "quantity": 1,
+          "unit_price": 14.0
+        },
+        {
+          "id": 15,
+          "sale_id": 9,
+          "product_id": 4,
+          "quantity": 1,
+          "unit_price": 5.5
+        },
+        {
+          "id": 16,
+          "sale_id": 9,
+          "product_id": 9,
+          "quantity": 1,
+          "unit_price": 3.25
+        },
+        {
+          "id": 17,
+          "sale_id": 10,
+          "product_id": 5,
+          "quantity": 1,
+          "unit_price": 3.25
+        },
+        {
+          "id": 18,
+          "sale_id": 10,
+          "product_id": 8,
+          "quantity": 1,
+          "unit_price": 3.5
+        }
+      ],
+      "seed_source": "fixture",
+      "provenance": "schema_verified"
+    }
+  ],
+  "endpoints": [
+    {
+      "id": "categories.list",
+      "method": "GET",
+      "path": "/categories",
+      "resource": "categories",
+      "action": "list",
+      "auth_required": false,
+      "summary": "List Categories",
+      "response_shape": "envelope",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "categories.get",
+      "method": "GET",
+      "path": "/categories/{id}",
+      "resource": "categories",
+      "action": "get",
+      "auth_required": false,
+      "summary": "Get one record from Categories",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "categories.create",
+      "method": "POST",
+      "path": "/categories",
+      "resource": "categories",
+      "action": "create",
+      "auth_required": true,
+      "summary": "Create a record in Categories",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "categories.replace",
+      "method": "PUT",
+      "path": "/categories/{id}",
+      "resource": "categories",
+      "action": "replace",
+      "auth_required": true,
+      "summary": "Replace a record in Categories",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "categories.update",
+      "method": "PATCH",
+      "path": "/categories/{id}",
+      "resource": "categories",
+      "action": "update",
+      "auth_required": true,
+      "summary": "Update a record in Categories",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "categories.delete",
+      "method": "DELETE",
+      "path": "/categories/{id}",
+      "resource": "categories",
+      "action": "delete",
+      "auth_required": true,
+      "summary": "Delete a record from Categories",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "products.list",
+      "method": "GET",
+      "path": "/products",
+      "resource": "products",
+      "action": "list",
+      "auth_required": false,
+      "summary": "List Menu Products",
+      "response_shape": "envelope",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "products.get",
+      "method": "GET",
+      "path": "/products/{id}",
+      "resource": "products",
+      "action": "get",
+      "auth_required": false,
+      "summary": "Get one record from Menu Products",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "products.create",
+      "method": "POST",
+      "path": "/products",
+      "resource": "products",
+      "action": "create",
+      "auth_required": true,
+      "summary": "Create a record in Menu Products",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "products.replace",
+      "method": "PUT",
+      "path": "/products/{id}",
+      "resource": "products",
+      "action": "replace",
+      "auth_required": true,
+      "summary": "Replace a record in Menu Products",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "products.update",
+      "method": "PATCH",
+      "path": "/products/{id}",
+      "resource": "products",
+      "action": "update",
+      "auth_required": true,
+      "summary": "Update a record in Menu Products",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "products.delete",
+      "method": "DELETE",
+      "path": "/products/{id}",
+      "resource": "products",
+      "action": "delete",
+      "auth_required": true,
+      "summary": "Delete a record from Menu Products",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "employees.list",
+      "method": "GET",
+      "path": "/employees",
+      "resource": "employees",
+      "action": "list",
+      "auth_required": false,
+      "summary": "List Employees",
+      "response_shape": "envelope",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "employees.get",
+      "method": "GET",
+      "path": "/employees/{id}",
+      "resource": "employees",
+      "action": "get",
+      "auth_required": false,
+      "summary": "Get one record from Employees",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "employees.create",
+      "method": "POST",
+      "path": "/employees",
+      "resource": "employees",
+      "action": "create",
+      "auth_required": true,
+      "summary": "Create a record in Employees",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "employees.replace",
+      "method": "PUT",
+      "path": "/employees/{id}",
+      "resource": "employees",
+      "action": "replace",
+      "auth_required": true,
+      "summary": "Replace a record in Employees",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "employees.update",
+      "method": "PATCH",
+      "path": "/employees/{id}",
+      "resource": "employees",
+      "action": "update",
+      "auth_required": true,
+      "summary": "Update a record in Employees",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "employees.delete",
+      "method": "DELETE",
+      "path": "/employees/{id}",
+      "resource": "employees",
+      "action": "delete",
+      "auth_required": true,
+      "summary": "Delete a record from Employees",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sales.list",
+      "method": "GET",
+      "path": "/sales",
+      "resource": "sales",
+      "action": "list",
+      "auth_required": false,
+      "summary": "List Sales",
+      "response_shape": "envelope",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sales.get",
+      "method": "GET",
+      "path": "/sales/{id}",
+      "resource": "sales",
+      "action": "get",
+      "auth_required": false,
+      "summary": "Get one record from Sales",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sales.create",
+      "method": "POST",
+      "path": "/sales",
+      "resource": "sales",
+      "action": "create",
+      "auth_required": true,
+      "summary": "Create a record in Sales",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sales.replace",
+      "method": "PUT",
+      "path": "/sales/{id}",
+      "resource": "sales",
+      "action": "replace",
+      "auth_required": true,
+      "summary": "Replace a record in Sales",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sales.update",
+      "method": "PATCH",
+      "path": "/sales/{id}",
+      "resource": "sales",
+      "action": "update",
+      "auth_required": true,
+      "summary": "Update a record in Sales",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sales.delete",
+      "method": "DELETE",
+      "path": "/sales/{id}",
+      "resource": "sales",
+      "action": "delete",
+      "auth_required": true,
+      "summary": "Delete a record from Sales",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sale_items.list",
+      "method": "GET",
+      "path": "/sale_items",
+      "resource": "sale_items",
+      "action": "list",
+      "auth_required": false,
+      "summary": "List Sale Items",
+      "response_shape": "envelope",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sale_items.get",
+      "method": "GET",
+      "path": "/sale_items/{id}",
+      "resource": "sale_items",
+      "action": "get",
+      "auth_required": false,
+      "summary": "Get one record from Sale Items",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sale_items.create",
+      "method": "POST",
+      "path": "/sale_items",
+      "resource": "sale_items",
+      "action": "create",
+      "auth_required": true,
+      "summary": "Create a record in Sale Items",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sale_items.replace",
+      "method": "PUT",
+      "path": "/sale_items/{id}",
+      "resource": "sale_items",
+      "action": "replace",
+      "auth_required": true,
+      "summary": "Replace a record in Sale Items",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sale_items.update",
+      "method": "PATCH",
+      "path": "/sale_items/{id}",
+      "resource": "sale_items",
+      "action": "update",
+      "auth_required": true,
+      "summary": "Update a record in Sale Items",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sale_items.delete",
+      "method": "DELETE",
+      "path": "/sale_items/{id}",
+      "resource": "sale_items",
+      "action": "delete",
+      "auth_required": true,
+      "summary": "Delete a record from Sale Items",
+      "provenance": "schema_verified"
+    }
+  ],
+  "screens": [
+    {
+      "id": "register",
+      "name": "Register",
+      "description": "Build a sale from the menu grid and take payment.",
+      "endpoint_ids": [
+        "products.list",
+        "sales.create",
+        "sale_items.create"
+      ],
+      "provenance": "user_edited"
+    },
+    {
+      "id": "sales-history",
+      "name": "Sales History",
+      "description": "Look up recent sales and handle refunds.",
+      "endpoint_ids": [
+        "sales.list",
+        "sales.get",
+        "sales.update"
+      ],
+      "provenance": "user_edited"
+    },
+    {
+      "id": "staff",
+      "name": "Staff",
+      "description": "Manage cashier and barista accounts.",
+      "endpoint_ids": [
+        "employees.list",
+        "employees.create",
+        "employees.update"
+      ],
+      "provenance": "user_edited"
+    }
+  ]
+}

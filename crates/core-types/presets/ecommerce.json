@@ -1,0 +1,1127 @@
+{
+  "schema_version": 1,
+  "name": "E-Commerce Storefront",
+  "description": "Catalog, customers, orders, and line items for a specialty coffee storefront.",
+  "source": {
+    "kind": "preset",
+    "label": "E-Commerce Storefront preset"
+  },
+  "auth": {
+    "enabled": false,
+    "token_ttl_secs": 3600
+  },
+  "resources": [
+    {
+      "name": "categories",
+      "label": "Categories",
+      "description": "Product categories in the storefront catalog",
+      "primary_key": "id",
+      "id_strategy": "increment",
+      "fields": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": true,
+          "unique": true,
+          "description": "Primary key assigned by the server",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Display name of the category",
+          "provenance": "schema_verified",
+          "max_length": 60
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": true,
+          "description": "URL-safe identifier used in storefront links",
+          "provenance": "schema_verified",
+          "max_length": 60
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false,
+          "nullable": true,
+          "read_only": false,
+          "unique": false,
+          "description": "Short description shown on category pages",
+          "provenance": "schema_verified"
+        }
+      ],
+      "seed": [
+        {
+          "id": 1,
+          "name": "Coffee & Tea",
+          "slug": "coffee-tea",
+          "description": "Whole bean coffee, loose leaf tea, and brewing blends."
+        },
+        {
+          "id": 2,
+          "name": "Brewing Gear",
+          "slug": "brewing-gear",
+          "description": "Kettles, grinders, presses, and pour-over equipment."
+        },
+        {
+          "id": 3,
+          "name": "Mugs & Cups",
+          "slug": "mugs-cups",
+          "description": "Ceramic mugs, glassware, and travel tumblers."
+        },
+        {
+          "id": 4,
+          "name": "Subscriptions",
+          "slug": "subscriptions",
+          "description": "Recurring coffee and tea delivery plans."
+        },
+        {
+          "id": 5,
+          "name": "Gift Sets",
+          "slug": "gift-sets",
+          "description": "Curated bundles for coffee lovers."
+        }
+      ],
+      "seed_source": "fixture",
+      "provenance": "schema_verified"
+    },
+    {
+      "name": "products",
+      "label": "Products",
+      "description": "Items available for purchase in the storefront",
+      "primary_key": "id",
+      "id_strategy": "increment",
+      "fields": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": true,
+          "unique": true,
+          "description": "Primary key assigned by the server",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "category_id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Category that groups this product",
+          "provenance": "schema_verified",
+          "references": {
+            "resource": "categories",
+            "field": "id"
+          }
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Product name shown in listings",
+          "provenance": "schema_verified",
+          "max_length": 120
+        },
+        {
+          "name": "sku",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": true,
+          "description": "Stock keeping unit code",
+          "provenance": "schema_verified",
+          "max_length": 32
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false,
+          "nullable": true,
+          "read_only": false,
+          "unique": false,
+          "description": "Long-form product description",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "price",
+          "type": "number",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Unit price in US dollars",
+          "provenance": "schema_verified",
+          "min": 0
+        },
+        {
+          "name": "stock",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Units currently available in the warehouse",
+          "provenance": "schema_verified",
+          "min": 0
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Publication state in the storefront",
+          "provenance": "schema_verified",
+          "enum_values": [
+            "active",
+            "draft",
+            "archived"
+          ]
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": false,
+          "nullable": false,
+          "read_only": true,
+          "unique": false,
+          "description": "Timestamp when the product was added",
+          "provenance": "schema_verified"
+        }
+      ],
+      "seed": [
+        {
+          "id": 1,
+          "category_id": 1,
+          "name": "Aurora House Blend 340g",
+          "sku": "COF-AUR-340",
+          "description": "Medium roast with cocoa and toasted almond notes.",
+          "price": 16.5,
+          "stock": 48,
+          "status": "active",
+          "created_at": "2026-09-02T08:15:00Z"
+        },
+        {
+          "id": 2,
+          "category_id": 1,
+          "name": "Highland Single Origin 250g",
+          "sku": "COF-HIG-250",
+          "description": "Washed Ethiopian coffee with jasmine and citrus.",
+          "price": 21.0,
+          "stock": 30,
+          "status": "active",
+          "created_at": "2026-09-05T10:40:00Z"
+        },
+        {
+          "id": 3,
+          "category_id": 1,
+          "name": "Decaf Evening Roast 250g",
+          "sku": "COF-DEC-250",
+          "description": "Swiss water decaf with dark chocolate notes.",
+          "price": 18.0,
+          "stock": 22,
+          "status": "active",
+          "created_at": "2026-09-09T09:00:00Z"
+        },
+        {
+          "id": 4,
+          "category_id": 1,
+          "name": "Jasmine Green Tea Tin",
+          "sku": "TEA-JAS-100",
+          "description": "Scented green tea leaves in a resealable tin.",
+          "price": 12.0,
+          "stock": 35,
+          "status": "active",
+          "created_at": "2026-09-11T11:20:00Z"
+        },
+        {
+          "id": 5,
+          "category_id": 2,
+          "name": "Gooseneck Kettle 1L",
+          "sku": "GEAR-KET-1L",
+          "description": "Variable temperature pour-over kettle with a counterbalanced handle.",
+          "price": 64.0,
+          "stock": 14,
+          "status": "active",
+          "created_at": "2026-09-14T14:05:00Z"
+        },
+        {
+          "id": 6,
+          "category_id": 2,
+          "name": "Hand Grinder Pro",
+          "sku": "GEAR-GRD-PRO",
+          "description": "Stainless steel conical burr grinder with 40 click settings.",
+          "price": 89.0,
+          "stock": 9,
+          "status": "active",
+          "created_at": "2026-09-16T16:30:00Z"
+        },
+        {
+          "id": 7,
+          "category_id": 2,
+          "name": "Glass Pour-Over Dripper",
+          "sku": "GEAR-DRP-GLS",
+          "description": "Borosilicate dripper for two-cup brews.",
+          "price": 24.0,
+          "stock": 27,
+          "status": "active",
+          "created_at": "2026-09-18T09:45:00Z"
+        },
+        {
+          "id": 8,
+          "category_id": 3,
+          "name": "Stoneware Mug 350ml",
+          "sku": "MUG-STN-350",
+          "description": "Matte stoneware mug in warm sand glaze.",
+          "price": 14.0,
+          "stock": 60,
+          "status": "active",
+          "created_at": "2026-09-21T13:10:00Z"
+        },
+        {
+          "id": 9,
+          "category_id": 3,
+          "name": "Double Wall Glass Cup",
+          "sku": "MUG-GLS-200",
+          "description": "Insulated glass cup that keeps espresso warm.",
+          "price": 16.0,
+          "stock": 18,
+          "status": "active",
+          "created_at": "2026-09-23T10:00:00Z"
+        },
+        {
+          "id": 10,
+          "category_id": 4,
+          "name": "Roaster Choice Plan",
+          "sku": "SUB-CHO-1M",
+          "description": "One bag of freshly roasted coffee every two weeks.",
+          "price": 32.0,
+          "stock": 100,
+          "status": "active",
+          "created_at": "2026-09-25T08:30:00Z"
+        },
+        {
+          "id": 11,
+          "category_id": 5,
+          "name": "Weekend Brew Gift Box",
+          "sku": "GIFT-WKD-BOX",
+          "description": "House blend, dripper, and two mugs in a gift box.",
+          "price": 58.0,
+          "stock": 12,
+          "status": "active",
+          "created_at": "2026-09-28T15:25:00Z"
+        },
+        {
+          "id": 12,
+          "category_id": 5,
+          "name": "Limited Harvest Sampler",
+          "sku": "GIFT-SMP-LTD",
+          "description": "Three small bags of seasonal micro-lot coffees.",
+          "price": 27.0,
+          "stock": 0,
+          "status": "archived",
+          "created_at": "2026-10-01T12:00:00Z"
+        }
+      ],
+      "seed_source": "fixture",
+      "provenance": "schema_verified"
+    },
+    {
+      "name": "customers",
+      "label": "Customers",
+      "description": "People who shop in the storefront",
+      "primary_key": "id",
+      "id_strategy": "increment",
+      "fields": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": true,
+          "unique": true,
+          "description": "Primary key assigned by the server",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Full name used for orders and shipping",
+          "provenance": "schema_verified",
+          "max_length": 80
+        },
+        {
+          "name": "email",
+          "type": "email",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": true,
+          "description": "Primary contact email",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "city",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Shipping city on the most recent order",
+          "provenance": "schema_verified",
+          "max_length": 60
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": false,
+          "nullable": false,
+          "read_only": true,
+          "unique": false,
+          "description": "Timestamp when the customer account was created",
+          "provenance": "schema_verified"
+        }
+      ],
+      "seed": [
+        {
+          "id": 1,
+          "name": "Ava Mercer",
+          "email": "ava.mercer@example.com",
+          "city": "Portland",
+          "created_at": "2026-08-14T09:12:00Z"
+        },
+        {
+          "id": 2,
+          "name": "Noah Fields",
+          "email": "noah.fields@example.org",
+          "city": "Austin",
+          "created_at": "2026-08-19T14:35:00Z"
+        },
+        {
+          "id": 3,
+          "name": "Maya Stone",
+          "email": "maya.stone@example.com",
+          "city": "Seattle",
+          "created_at": "2026-08-27T11:02:00Z"
+        },
+        {
+          "id": 4,
+          "name": "Leo Hartman",
+          "email": "leo.hartman@example.org",
+          "city": "Denver",
+          "created_at": "2026-09-03T16:48:00Z"
+        },
+        {
+          "id": 5,
+          "name": "Ivy Chen",
+          "email": "ivy.chen@example.com",
+          "city": "San Jose",
+          "created_at": "2026-09-10T08:21:00Z"
+        },
+        {
+          "id": 6,
+          "name": "Owen Brooks",
+          "email": "owen.brooks@example.org",
+          "city": "Chicago",
+          "created_at": "2026-09-18T19:14:00Z"
+        },
+        {
+          "id": 7,
+          "name": "Nora Patel",
+          "email": "nora.patel@example.com",
+          "city": "Boston",
+          "created_at": "2026-09-29T10:30:00Z"
+        },
+        {
+          "id": 8,
+          "name": "Eli Ramirez",
+          "email": "eli.ramirez@example.org",
+          "city": "Phoenix",
+          "created_at": "2026-10-06T13:55:00Z"
+        }
+      ],
+      "seed_source": "fixture",
+      "provenance": "schema_verified"
+    },
+    {
+      "name": "orders",
+      "label": "Orders",
+      "description": "Customer orders placed through the storefront",
+      "primary_key": "id",
+      "id_strategy": "increment",
+      "fields": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": true,
+          "unique": true,
+          "description": "Primary key assigned by the server",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "customer_id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Customer who placed the order",
+          "provenance": "schema_verified",
+          "references": {
+            "resource": "customers",
+            "field": "id"
+          }
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Fulfilment state of the order",
+          "provenance": "schema_verified",
+          "enum_values": [
+            "pending",
+            "paid",
+            "shipped",
+            "delivered",
+            "cancelled"
+          ]
+        },
+        {
+          "name": "total",
+          "type": "number",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Order total in US dollars",
+          "provenance": "schema_verified",
+          "min": 0
+        },
+        {
+          "name": "placed_at",
+          "type": "datetime",
+          "required": false,
+          "nullable": false,
+          "read_only": true,
+          "unique": false,
+          "description": "Timestamp when the order was placed",
+          "provenance": "schema_verified"
+        }
+      ],
+      "seed": [
+        {
+          "id": 1,
+          "customer_id": 1,
+          "status": "delivered",
+          "total": 82.5,
+          "placed_at": "2026-10-02T10:05:00Z"
+        },
+        {
+          "id": 2,
+          "customer_id": 2,
+          "status": "delivered",
+          "total": 37.0,
+          "placed_at": "2026-10-04T15:22:00Z"
+        },
+        {
+          "id": 3,
+          "customer_id": 3,
+          "status": "shipped",
+          "total": 103.0,
+          "placed_at": "2026-10-08T09:40:00Z"
+        },
+        {
+          "id": 4,
+          "customer_id": 4,
+          "status": "paid",
+          "total": 64.0,
+          "placed_at": "2026-10-11T18:03:00Z"
+        },
+        {
+          "id": 5,
+          "customer_id": 5,
+          "status": "paid",
+          "total": 46.0,
+          "placed_at": "2026-10-13T12:17:00Z"
+        },
+        {
+          "id": 6,
+          "customer_id": 6,
+          "status": "pending",
+          "total": 58.0,
+          "placed_at": "2026-10-15T20:45:00Z"
+        },
+        {
+          "id": 7,
+          "customer_id": 7,
+          "status": "delivered",
+          "total": 30.0,
+          "placed_at": "2026-10-17T08:58:00Z"
+        },
+        {
+          "id": 8,
+          "customer_id": 8,
+          "status": "cancelled",
+          "total": 16.5,
+          "placed_at": "2026-10-19T11:29:00Z"
+        },
+        {
+          "id": 9,
+          "customer_id": 1,
+          "status": "paid",
+          "total": 75.0,
+          "placed_at": "2026-10-22T14:11:00Z"
+        },
+        {
+          "id": 10,
+          "customer_id": 3,
+          "status": "pending",
+          "total": 48.0,
+          "placed_at": "2026-10-25T17:36:00Z"
+        }
+      ],
+      "seed_source": "fixture",
+      "provenance": "schema_verified"
+    },
+    {
+      "name": "order_items",
+      "label": "Order Items",
+      "description": "Line items that make up each order",
+      "primary_key": "id",
+      "id_strategy": "increment",
+      "fields": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": true,
+          "unique": true,
+          "description": "Primary key assigned by the server",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "order_id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Order this line item belongs to",
+          "provenance": "schema_verified",
+          "references": {
+            "resource": "orders",
+            "field": "id"
+          }
+        },
+        {
+          "name": "product_id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Product purchased on this line",
+          "provenance": "schema_verified",
+          "references": {
+            "resource": "products",
+            "field": "id"
+          }
+        },
+        {
+          "name": "quantity",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Number of units ordered",
+          "provenance": "schema_verified",
+          "min": 1
+        },
+        {
+          "name": "unit_price",
+          "type": "number",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Price per unit at the time of purchase",
+          "provenance": "schema_verified",
+          "min": 0
+        }
+      ],
+      "seed": [
+        {
+          "id": 1,
+          "order_id": 1,
+          "product_id": 1,
+          "quantity": 2,
+          "unit_price": 16.5
+        },
+        {
+          "id": 2,
+          "order_id": 1,
+          "product_id": 8,
+          "quantity": 2,
+          "unit_price": 14.0
+        },
+        {
+          "id": 3,
+          "order_id": 1,
+          "product_id": 5,
+          "quantity": 1,
+          "unit_price": 21.5
+        },
+        {
+          "id": 4,
+          "order_id": 2,
+          "product_id": 3,
+          "quantity": 1,
+          "unit_price": 18.0
+        },
+        {
+          "id": 5,
+          "order_id": 2,
+          "product_id": 4,
+          "quantity": 1,
+          "unit_price": 12.0
+        },
+        {
+          "id": 6,
+          "order_id": 2,
+          "product_id": 7,
+          "quantity": 1,
+          "unit_price": 7.0
+        },
+        {
+          "id": 7,
+          "order_id": 3,
+          "product_id": 6,
+          "quantity": 1,
+          "unit_price": 89.0
+        },
+        {
+          "id": 8,
+          "order_id": 3,
+          "product_id": 2,
+          "quantity": 1,
+          "unit_price": 14.0
+        },
+        {
+          "id": 9,
+          "order_id": 4,
+          "product_id": 5,
+          "quantity": 1,
+          "unit_price": 64.0
+        },
+        {
+          "id": 10,
+          "order_id": 5,
+          "product_id": 10,
+          "quantity": 1,
+          "unit_price": 32.0
+        },
+        {
+          "id": 11,
+          "order_id": 5,
+          "product_id": 8,
+          "quantity": 1,
+          "unit_price": 14.0
+        },
+        {
+          "id": 12,
+          "order_id": 6,
+          "product_id": 11,
+          "quantity": 1,
+          "unit_price": 58.0
+        },
+        {
+          "id": 13,
+          "order_id": 7,
+          "product_id": 1,
+          "quantity": 1,
+          "unit_price": 16.5
+        },
+        {
+          "id": 14,
+          "order_id": 7,
+          "product_id": 9,
+          "quantity": 1,
+          "unit_price": 13.5
+        }
+      ],
+      "seed_source": "fixture",
+      "provenance": "schema_verified"
+    }
+  ],
+  "endpoints": [
+    {
+      "id": "categories.list",
+      "method": "GET",
+      "path": "/categories",
+      "resource": "categories",
+      "action": "list",
+      "auth_required": false,
+      "summary": "List Categories",
+      "response_shape": "envelope",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "categories.get",
+      "method": "GET",
+      "path": "/categories/{id}",
+      "resource": "categories",
+      "action": "get",
+      "auth_required": false,
+      "summary": "Get one record from Categories",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "categories.create",
+      "method": "POST",
+      "path": "/categories",
+      "resource": "categories",
+      "action": "create",
+      "auth_required": false,
+      "summary": "Create a record in Categories",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "categories.replace",
+      "method": "PUT",
+      "path": "/categories/{id}",
+      "resource": "categories",
+      "action": "replace",
+      "auth_required": false,
+      "summary": "Replace a record in Categories",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "categories.update",
+      "method": "PATCH",
+      "path": "/categories/{id}",
+      "resource": "categories",
+      "action": "update",
+      "auth_required": false,
+      "summary": "Update a record in Categories",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "categories.delete",
+      "method": "DELETE",
+      "path": "/categories/{id}",
+      "resource": "categories",
+      "action": "delete",
+      "auth_required": false,
+      "summary": "Delete a record from Categories",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "products.list",
+      "method": "GET",
+      "path": "/products",
+      "resource": "products",
+      "action": "list",
+      "auth_required": false,
+      "summary": "List Products",
+      "response_shape": "envelope",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "products.get",
+      "method": "GET",
+      "path": "/products/{id}",
+      "resource": "products",
+      "action": "get",
+      "auth_required": false,
+      "summary": "Get one record from Products",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "products.create",
+      "method": "POST",
+      "path": "/products",
+      "resource": "products",
+      "action": "create",
+      "auth_required": false,
+      "summary": "Create a record in Products",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "products.replace",
+      "method": "PUT",
+      "path": "/products/{id}",
+      "resource": "products",
+      "action": "replace",
+      "auth_required": false,
+      "summary": "Replace a record in Products",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "products.update",
+      "method": "PATCH",
+      "path": "/products/{id}",
+      "resource": "products",
+      "action": "update",
+      "auth_required": false,
+      "summary": "Update a record in Products",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "products.delete",
+      "method": "DELETE",
+      "path": "/products/{id}",
+      "resource": "products",
+      "action": "delete",
+      "auth_required": false,
+      "summary": "Delete a record from Products",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "customers.list",
+      "method": "GET",
+      "path": "/customers",
+      "resource": "customers",
+      "action": "list",
+      "auth_required": false,
+      "summary": "List Customers",
+      "response_shape": "envelope",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "customers.get",
+      "method": "GET",
+      "path": "/customers/{id}",
+      "resource": "customers",
+      "action": "get",
+      "auth_required": false,
+      "summary": "Get one record from Customers",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "customers.create",
+      "method": "POST",
+      "path": "/customers",
+      "resource": "customers",
+      "action": "create",
+      "auth_required": false,
+      "summary": "Create a record in Customers",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "customers.replace",
+      "method": "PUT",
+      "path": "/customers/{id}",
+      "resource": "customers",
+      "action": "replace",
+      "auth_required": false,
+      "summary": "Replace a record in Customers",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "customers.update",
+      "method": "PATCH",
+      "path": "/customers/{id}",
+      "resource": "customers",
+      "action": "update",
+      "auth_required": false,
+      "summary": "Update a record in Customers",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "customers.delete",
+      "method": "DELETE",
+      "path": "/customers/{id}",
+      "resource": "customers",
+      "action": "delete",
+      "auth_required": false,
+      "summary": "Delete a record from Customers",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "orders.list",
+      "method": "GET",
+      "path": "/orders",
+      "resource": "orders",
+      "action": "list",
+      "auth_required": false,
+      "summary": "List Orders",
+      "response_shape": "envelope",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "orders.get",
+      "method": "GET",
+      "path": "/orders/{id}",
+      "resource": "orders",
+      "action": "get",
+      "auth_required": false,
+      "summary": "Get one record from Orders",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "orders.create",
+      "method": "POST",
+      "path": "/orders",
+      "resource": "orders",
+      "action": "create",
+      "auth_required": false,
+      "summary": "Create a record in Orders",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "orders.replace",
+      "method": "PUT",
+      "path": "/orders/{id}",
+      "resource": "orders",
+      "action": "replace",
+      "auth_required": false,
+      "summary": "Replace a record in Orders",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "orders.update",
+      "method": "PATCH",
+      "path": "/orders/{id}",
+      "resource": "orders",
+      "action": "update",
+      "auth_required": false,
+      "summary": "Update a record in Orders",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "orders.delete",
+      "method": "DELETE",
+      "path": "/orders/{id}",
+      "resource": "orders",
+      "action": "delete",
+      "auth_required": false,
+      "summary": "Delete a record from Orders",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "order_items.list",
+      "method": "GET",
+      "path": "/order_items",
+      "resource": "order_items",
+      "action": "list",
+      "auth_required": false,
+      "summary": "List Order Items",
+      "response_shape": "envelope",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "order_items.get",
+      "method": "GET",
+      "path": "/order_items/{id}",
+      "resource": "order_items",
+      "action": "get",
+      "auth_required": false,
+      "summary": "Get one record from Order Items",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "order_items.create",
+      "method": "POST",
+      "path": "/order_items",
+      "resource": "order_items",
+      "action": "create",
+      "auth_required": false,
+      "summary": "Create a record in Order Items",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "order_items.replace",
+      "method": "PUT",
+      "path": "/order_items/{id}",
+      "resource": "order_items",
+      "action": "replace",
+      "auth_required": false,
+      "summary": "Replace a record in Order Items",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "order_items.update",
+      "method": "PATCH",
+      "path": "/order_items/{id}",
+      "resource": "order_items",
+      "action": "update",
+      "auth_required": false,
+      "summary": "Update a record in Order Items",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "order_items.delete",
+      "method": "DELETE",
+      "path": "/order_items/{id}",
+      "resource": "order_items",
+      "action": "delete",
+      "auth_required": false,
+      "summary": "Delete a record from Order Items",
+      "provenance": "schema_verified"
+    }
+  ],
+  "screens": [
+    {
+      "id": "storefront",
+      "name": "Storefront",
+      "description": "Browse categories and products, then open a product page.",
+      "endpoint_ids": [
+        "categories.list",
+        "products.list",
+        "products.get"
+      ],
+      "provenance": "user_edited"
+    },
+    {
+      "id": "checkout",
+      "name": "Checkout",
+      "description": "Create a customer and place an order.",
+      "endpoint_ids": [
+        "customers.create",
+        "orders.create",
+        "orders.get"
+      ],
+      "provenance": "user_edited"
+    },
+    {
+      "id": "admin-orders",
+      "name": "Order Admin",
+      "description": "Review orders and move them through fulfilment.",
+      "endpoint_ids": [
+        "orders.list",
+        "orders.update",
+        "order_items.list"
+      ],
+      "provenance": "user_edited"
+    }
+  ]
+}

@@ -55,6 +55,7 @@ axum = { version = "0.8.9", default-features = false, features = [
     "query",
     "tokio",
     "matched-path",
+    "multipart",
 ] }
 tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["fs", "set-header", "trace"] }
@@ -66,6 +67,7 @@ base64 = "0.23.1"
 subtle = "2.6.1"
 uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
 url = "2.5.9"
+sqlparser = "0.64.0"
 dotenvy = "0.15.7"
 anyhow = "1.0.105"
 http-body-util = "0.1.5"
@@ -84,6 +86,8 @@ storage = { path = "crates/storage" }
 mock-router = { path = "crates/mock-router" }
 drift-verifier = { path = "crates/drift-verifier" }
 mcp-server = { path = "crates/mcp-server" }
+ast-engine = { path = "crates/ast-engine" }
+ai-analyzer = { path = "crates/ai-analyzer" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

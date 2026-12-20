@@ -1,0 +1,997 @@
+{
+  "schema_version": 1,
+  "name": "Sports Court Booking System",
+  "description": "Sports, courts, customers, bookings, and payments for a community sports facility.",
+  "source": {
+    "kind": "preset",
+    "label": "Sports Court Booking System preset"
+  },
+  "auth": {
+    "enabled": false,
+    "token_ttl_secs": 3600
+  },
+  "resources": [
+    {
+      "name": "sports",
+      "label": "Sports",
+      "description": "Sports offered at the facility",
+      "primary_key": "id",
+      "id_strategy": "increment",
+      "fields": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": true,
+          "unique": true,
+          "description": "Primary key assigned by the server",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": true,
+          "description": "Sport name shown in the booking flow",
+          "provenance": "schema_verified",
+          "max_length": 40
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false,
+          "nullable": true,
+          "read_only": false,
+          "unique": false,
+          "description": "Short description of the sport and equipment",
+          "provenance": "schema_verified"
+        }
+      ],
+      "seed": [
+        {
+          "id": 1,
+          "name": "Badminton",
+          "description": "Indoor courts with tournament nets and rental rackets."
+        },
+        {
+          "id": 2,
+          "name": "Futsal",
+          "description": "Indoor five-a-side pitches with goals and bibs."
+        },
+        {
+          "id": 3,
+          "name": "Tennis",
+          "description": "Outdoor hard courts with floodlights for evening play."
+        },
+        {
+          "id": 4,
+          "name": "Basketball",
+          "description": "Full-size indoor court available for half or full court hire."
+        }
+      ],
+      "seed_source": "fixture",
+      "provenance": "schema_verified"
+    },
+    {
+      "name": "courts",
+      "label": "Courts",
+      "description": "Bookable courts and pitches",
+      "primary_key": "id",
+      "id_strategy": "increment",
+      "fields": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": true,
+          "unique": true,
+          "description": "Primary key assigned by the server",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "sport_id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Sport played on this court",
+          "provenance": "schema_verified",
+          "references": {
+            "resource": "sports",
+            "field": "id"
+          }
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Court name used on schedules",
+          "provenance": "schema_verified",
+          "max_length": 60
+        },
+        {
+          "name": "surface",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Surface material of the court",
+          "provenance": "schema_verified",
+          "max_length": 40
+        },
+        {
+          "name": "hourly_rate",
+          "type": "number",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Rental price per hour in US dollars",
+          "provenance": "schema_verified",
+          "min": 0
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Availability state of the court",
+          "provenance": "schema_verified",
+          "enum_values": [
+            "open",
+            "maintenance",
+            "closed"
+          ]
+        }
+      ],
+      "seed": [
+        {
+          "id": 1,
+          "sport_id": 1,
+          "name": "Badminton Court 1",
+          "surface": "Synthetic mat",
+          "hourly_rate": 18.0,
+          "status": "open"
+        },
+        {
+          "id": 2,
+          "sport_id": 1,
+          "name": "Badminton Court 2",
+          "surface": "Synthetic mat",
+          "hourly_rate": 18.0,
+          "status": "open"
+        },
+        {
+          "id": 3,
+          "sport_id": 2,
+          "name": "Futsal Pitch A",
+          "surface": "Indoor turf",
+          "hourly_rate": 45.0,
+          "status": "open"
+        },
+        {
+          "id": 4,
+          "sport_id": 3,
+          "name": "Tennis Court East",
+          "surface": "Acrylic hard court",
+          "hourly_rate": 30.0,
+          "status": "open"
+        },
+        {
+          "id": 5,
+          "sport_id": 3,
+          "name": "Tennis Court West",
+          "surface": "Acrylic hard court",
+          "hourly_rate": 30.0,
+          "status": "maintenance"
+        },
+        {
+          "id": 6,
+          "sport_id": 4,
+          "name": "Basketball Court Main",
+          "surface": "Maple hardwood",
+          "hourly_rate": 60.0,
+          "status": "open"
+        }
+      ],
+      "seed_source": "fixture",
+      "provenance": "schema_verified"
+    },
+    {
+      "name": "customers",
+      "label": "Customers",
+      "description": "People who book courts",
+      "primary_key": "id",
+      "id_strategy": "increment",
+      "fields": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": true,
+          "unique": true,
+          "description": "Primary key assigned by the server",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Customer full name",
+          "provenance": "schema_verified",
+          "max_length": 80
+        },
+        {
+          "name": "email",
+          "type": "email",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": true,
+          "description": "Email used for booking confirmations",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "phone",
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Phone number for day-of contact",
+          "provenance": "schema_verified",
+          "max_length": 24
+        }
+      ],
+      "seed": [
+        {
+          "id": 1,
+          "name": "Ava Mercer",
+          "email": "ava.mercer@example.com",
+          "phone": "+1 555 0101"
+        },
+        {
+          "id": 2,
+          "name": "Noah Fields",
+          "email": "noah.fields@example.org",
+          "phone": "+1 555 0102"
+        },
+        {
+          "id": 3,
+          "name": "Maya Stone",
+          "email": "maya.stone@example.com",
+          "phone": "+1 555 0103"
+        },
+        {
+          "id": 4,
+          "name": "Leo Hartman",
+          "email": "leo.hartman@example.org",
+          "phone": "+1 555 0104"
+        },
+        {
+          "id": 5,
+          "name": "Ivy Chen",
+          "email": "ivy.chen@example.com",
+          "phone": "+1 555 0105"
+        },
+        {
+          "id": 6,
+          "name": "Owen Brooks",
+          "email": "owen.brooks@example.org",
+          "phone": "+1 555 0106"
+        },
+        {
+          "id": 7,
+          "name": "Nora Patel",
+          "email": "nora.patel@example.com",
+          "phone": "+1 555 0107"
+        },
+        {
+          "id": 8,
+          "name": "Eli Ramirez",
+          "email": "eli.ramirez@example.org",
+          "phone": "+1 555 0108"
+        }
+      ],
+      "seed_source": "fixture",
+      "provenance": "schema_verified"
+    },
+    {
+      "name": "bookings",
+      "label": "Bookings",
+      "description": "Court reservations made by customers",
+      "primary_key": "id",
+      "id_strategy": "increment",
+      "fields": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": true,
+          "unique": true,
+          "description": "Primary key assigned by the server",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "court_id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Court that was reserved",
+          "provenance": "schema_verified",
+          "references": {
+            "resource": "courts",
+            "field": "id"
+          }
+        },
+        {
+          "name": "customer_id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Customer who made the booking",
+          "provenance": "schema_verified",
+          "references": {
+            "resource": "customers",
+            "field": "id"
+          }
+        },
+        {
+          "name": "starts_at",
+          "type": "datetime",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Start time of the reservation",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "ends_at",
+          "type": "datetime",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "End time of the reservation",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Current state of the booking",
+          "provenance": "schema_verified",
+          "enum_values": [
+            "confirmed",
+            "cancelled",
+            "completed"
+          ]
+        },
+        {
+          "name": "total",
+          "type": "number",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Total amount due in US dollars",
+          "provenance": "schema_verified",
+          "min": 0
+        }
+      ],
+      "seed": [
+        {
+          "id": 1,
+          "court_id": 1,
+          "customer_id": 1,
+          "starts_at": "2026-10-26T17:00:00Z",
+          "ends_at": "2026-10-26T18:00:00Z",
+          "status": "completed",
+          "total": 18.0
+        },
+        {
+          "id": 2,
+          "court_id": 3,
+          "customer_id": 2,
+          "starts_at": "2026-10-26T19:00:00Z",
+          "ends_at": "2026-10-26T20:00:00Z",
+          "status": "completed",
+          "total": 45.0
+        },
+        {
+          "id": 3,
+          "court_id": 4,
+          "customer_id": 3,
+          "starts_at": "2026-10-27T08:00:00Z",
+          "ends_at": "2026-10-27T09:30:00Z",
+          "status": "confirmed",
+          "total": 45.0
+        },
+        {
+          "id": 4,
+          "court_id": 6,
+          "customer_id": 4,
+          "starts_at": "2026-10-27T18:00:00Z",
+          "ends_at": "2026-10-27T19:00:00Z",
+          "status": "confirmed",
+          "total": 60.0
+        },
+        {
+          "id": 5,
+          "court_id": 2,
+          "customer_id": 5,
+          "starts_at": "2026-10-28T17:30:00Z",
+          "ends_at": "2026-10-28T18:30:00Z",
+          "status": "confirmed",
+          "total": 18.0
+        },
+        {
+          "id": 6,
+          "court_id": 1,
+          "customer_id": 6,
+          "starts_at": "2026-10-28T19:00:00Z",
+          "ends_at": "2026-10-28T20:00:00Z",
+          "status": "cancelled",
+          "total": 18.0
+        },
+        {
+          "id": 7,
+          "court_id": 4,
+          "customer_id": 7,
+          "starts_at": "2026-10-29T07:00:00Z",
+          "ends_at": "2026-10-29T08:00:00Z",
+          "status": "confirmed",
+          "total": 30.0
+        },
+        {
+          "id": 8,
+          "court_id": 3,
+          "customer_id": 8,
+          "starts_at": "2026-10-29T20:00:00Z",
+          "ends_at": "2026-10-29T21:00:00Z",
+          "status": "confirmed",
+          "total": 45.0
+        },
+        {
+          "id": 9,
+          "court_id": 6,
+          "customer_id": 1,
+          "starts_at": "2026-10-30T16:00:00Z",
+          "ends_at": "2026-10-30T17:00:00Z",
+          "status": "confirmed",
+          "total": 60.0
+        },
+        {
+          "id": 10,
+          "court_id": 2,
+          "customer_id": 3,
+          "starts_at": "2026-10-31T09:00:00Z",
+          "ends_at": "2026-10-31T10:00:00Z",
+          "status": "confirmed",
+          "total": 18.0
+        }
+      ],
+      "seed_source": "fixture",
+      "provenance": "schema_verified"
+    },
+    {
+      "name": "payments",
+      "label": "Payments",
+      "description": "Payments collected for bookings",
+      "primary_key": "id",
+      "id_strategy": "increment",
+      "fields": [
+        {
+          "name": "id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": true,
+          "unique": true,
+          "description": "Primary key assigned by the server",
+          "provenance": "schema_verified"
+        },
+        {
+          "name": "booking_id",
+          "type": "integer",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Booking this payment covers",
+          "provenance": "schema_verified",
+          "references": {
+            "resource": "bookings",
+            "field": "id"
+          }
+        },
+        {
+          "name": "amount",
+          "type": "number",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Amount paid in US dollars",
+          "provenance": "schema_verified",
+          "min": 0
+        },
+        {
+          "name": "method",
+          "type": "enum",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Payment channel used by the customer",
+          "provenance": "schema_verified",
+          "enum_values": [
+            "cash",
+            "card",
+            "transfer"
+          ]
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "required": true,
+          "nullable": false,
+          "read_only": false,
+          "unique": false,
+          "description": "Settlement state of the payment",
+          "provenance": "schema_verified",
+          "enum_values": [
+            "paid",
+            "pending",
+            "refunded"
+          ]
+        },
+        {
+          "name": "paid_at",
+          "type": "datetime",
+          "required": false,
+          "nullable": true,
+          "read_only": false,
+          "unique": false,
+          "description": "Timestamp when the payment settled",
+          "provenance": "schema_verified"
+        }
+      ],
+      "seed": [
+        {
+          "id": 1,
+          "booking_id": 1,
+          "amount": 18.0,
+          "method": "card",
+          "status": "paid",
+          "paid_at": "2026-10-26T16:55:00Z"
+        },
+        {
+          "id": 2,
+          "booking_id": 2,
+          "amount": 45.0,
+          "method": "transfer",
+          "status": "paid",
+          "paid_at": "2026-10-26T18:40:00Z"
+        },
+        {
+          "id": 3,
+          "booking_id": 3,
+          "amount": 45.0,
+          "method": "card",
+          "status": "paid",
+          "paid_at": "2026-10-26T20:12:00Z"
+        },
+        {
+          "id": 4,
+          "booking_id": 4,
+          "amount": 60.0,
+          "method": "cash",
+          "status": "pending",
+          "paid_at": null
+        },
+        {
+          "id": 5,
+          "booking_id": 5,
+          "amount": 18.0,
+          "method": "card",
+          "status": "paid",
+          "paid_at": "2026-10-27T10:05:00Z"
+        },
+        {
+          "id": 6,
+          "booking_id": 6,
+          "amount": 18.0,
+          "method": "card",
+          "status": "refunded",
+          "paid_at": "2026-10-27T12:30:00Z"
+        },
+        {
+          "id": 7,
+          "booking_id": 7,
+          "amount": 30.0,
+          "method": "transfer",
+          "status": "paid",
+          "paid_at": "2026-10-28T09:15:00Z"
+        },
+        {
+          "id": 8,
+          "booking_id": 8,
+          "amount": 45.0,
+          "method": "cash",
+          "status": "pending",
+          "paid_at": null
+        }
+      ],
+      "seed_source": "fixture",
+      "provenance": "schema_verified"
+    }
+  ],
+  "endpoints": [
+    {
+      "id": "sports.list",
+      "method": "GET",
+      "path": "/sports",
+      "resource": "sports",
+      "action": "list",
+      "auth_required": false,
+      "summary": "List Sports",
+      "response_shape": "envelope",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sports.get",
+      "method": "GET",
+      "path": "/sports/{id}",
+      "resource": "sports",
+      "action": "get",
+      "auth_required": false,
+      "summary": "Get one record from Sports",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sports.create",
+      "method": "POST",
+      "path": "/sports",
+      "resource": "sports",
+      "action": "create",
+      "auth_required": false,
+      "summary": "Create a record in Sports",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sports.replace",
+      "method": "PUT",
+      "path": "/sports/{id}",
+      "resource": "sports",
+      "action": "replace",
+      "auth_required": false,
+      "summary": "Replace a record in Sports",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sports.update",
+      "method": "PATCH",
+      "path": "/sports/{id}",
+      "resource": "sports",
+      "action": "update",
+      "auth_required": false,
+      "summary": "Update a record in Sports",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "sports.delete",
+      "method": "DELETE",
+      "path": "/sports/{id}",
+      "resource": "sports",
+      "action": "delete",
+      "auth_required": false,
+      "summary": "Delete a record from Sports",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "courts.list",
+      "method": "GET",
+      "path": "/courts",
+      "resource": "courts",
+      "action": "list",
+      "auth_required": false,
+      "summary": "List Courts",
+      "response_shape": "envelope",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "courts.get",
+      "method": "GET",
+      "path": "/courts/{id}",
+      "resource": "courts",
+      "action": "get",
+      "auth_required": false,
+      "summary": "Get one record from Courts",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "courts.create",
+      "method": "POST",
+      "path": "/courts",
+      "resource": "courts",
+      "action": "create",
+      "auth_required": false,
+      "summary": "Create a record in Courts",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "courts.replace",
+      "method": "PUT",
+      "path": "/courts/{id}",
+      "resource": "courts",
+      "action": "replace",
+      "auth_required": false,
+      "summary": "Replace a record in Courts",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "courts.update",
+      "method": "PATCH",
+      "path": "/courts/{id}",
+      "resource": "courts",
+      "action": "update",
+      "auth_required": false,
+      "summary": "Update a record in Courts",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "courts.delete",
+      "method": "DELETE",
+      "path": "/courts/{id}",
+      "resource": "courts",
+      "action": "delete",
+      "auth_required": false,
+      "summary": "Delete a record from Courts",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "customers.list",
+      "method": "GET",
+      "path": "/customers",
+      "resource": "customers",
+      "action": "list",
+      "auth_required": false,
+      "summary": "List Customers",
+      "response_shape": "envelope",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "customers.get",
+      "method": "GET",
+      "path": "/customers/{id}",
+      "resource": "customers",
+      "action": "get",
+      "auth_required": false,
+      "summary": "Get one record from Customers",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "customers.create",
+      "method": "POST",
+      "path": "/customers",
+      "resource": "customers",
+      "action": "create",
+      "auth_required": false,
+      "summary": "Create a record in Customers",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "customers.replace",
+      "method": "PUT",
+      "path": "/customers/{id}",
+      "resource": "customers",
+      "action": "replace",
+      "auth_required": false,
+      "summary": "Replace a record in Customers",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "customers.update",
+      "method": "PATCH",
+      "path": "/customers/{id}",
+      "resource": "customers",
+      "action": "update",
+      "auth_required": false,
+      "summary": "Update a record in Customers",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "customers.delete",
+      "method": "DELETE",
+      "path": "/customers/{id}",
+      "resource": "customers",
+      "action": "delete",
+      "auth_required": false,
+      "summary": "Delete a record from Customers",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "bookings.list",
+      "method": "GET",
+      "path": "/bookings",
+      "resource": "bookings",
+      "action": "list",
+      "auth_required": false,
+      "summary": "List Bookings",
+      "response_shape": "envelope",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "bookings.get",
+      "method": "GET",
+      "path": "/bookings/{id}",
+      "resource": "bookings",
+      "action": "get",
+      "auth_required": false,
+      "summary": "Get one record from Bookings",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "bookings.create",
+      "method": "POST",
+      "path": "/bookings",
+      "resource": "bookings",
+      "action": "create",
+      "auth_required": false,
+      "summary": "Create a record in Bookings",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "bookings.replace",
+      "method": "PUT",
+      "path": "/bookings/{id}",
+      "resource": "bookings",
+      "action": "replace",
+      "auth_required": false,
+      "summary": "Replace a record in Bookings",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "bookings.update",
+      "method": "PATCH",
+      "path": "/bookings/{id}",
+      "resource": "bookings",
+      "action": "update",
+      "auth_required": false,
+      "summary": "Update a record in Bookings",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "bookings.delete",
+      "method": "DELETE",
+      "path": "/bookings/{id}",
+      "resource": "bookings",
+      "action": "delete",
+      "auth_required": false,
+      "summary": "Delete a record from Bookings",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "payments.list",
+      "method": "GET",
+      "path": "/payments",
+      "resource": "payments",
+      "action": "list",
+      "auth_required": false,
+      "summary": "List Payments",
+      "response_shape": "envelope",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "payments.get",
+      "method": "GET",
+      "path": "/payments/{id}",
+      "resource": "payments",
+      "action": "get",
+      "auth_required": false,
+      "summary": "Get one record from Payments",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "payments.create",
+      "method": "POST",
+      "path": "/payments",
+      "resource": "payments",
+      "action": "create",
+      "auth_required": false,
+      "summary": "Create a record in Payments",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "payments.replace",
+      "method": "PUT",
+      "path": "/payments/{id}",
+      "resource": "payments",
+      "action": "replace",
+      "auth_required": false,
+      "summary": "Replace a record in Payments",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "payments.update",
+      "method": "PATCH",
+      "path": "/payments/{id}",
+      "resource": "payments",
+      "action": "update",
+      "auth_required": false,
+      "summary": "Update a record in Payments",
+      "provenance": "schema_verified"
+    },
+    {
+      "id": "payments.delete",
+      "method": "DELETE",
+      "path": "/payments/{id}",
+      "resource": "payments",
+      "action": "delete",
+      "auth_required": false,
+      "summary": "Delete a record from Payments",
+      "provenance": "schema_verified"
+    }
+  ],
+  "screens": [
+    {
+      "id": "booking-flow",
+      "name": "Booking Flow",
+      "description": "Pick a court, reserve a time slot, and take payment.",
+      "endpoint_ids": [
+        "sports.list",
+        "courts.list",
+        "bookings.create",
+        "payments.create"
+      ],
+      "provenance": "user_edited"
+    },
+    {
+      "id": "schedule",
+      "name": "Schedule",
+      "description": "Review upcoming bookings and update their status.",
+      "endpoint_ids": [
+        "bookings.list",
+        "bookings.get",
+        "bookings.update"
+      ],
+      "provenance": "user_edited"
+    },
+    {
+      "id": "courts-admin",
+      "name": "Courts Admin",
+      "description": "Maintain court details, rates, and availability.",
+      "endpoint_ids": [
+        "courts.list",
+        "courts.update",
+        "courts.replace"
+      ],
+      "provenance": "user_edited"
+    }
+  ]
+}
