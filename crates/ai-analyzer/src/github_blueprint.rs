@@ -87,6 +87,7 @@ pub fn build_blueprint_from_scan(
         let primary_key = fields[pk_index.unwrap_or(0).min(fields.len() - 1)]
             .name
             .clone();
+        fields.truncate(core_types::MAX_FIELDS_PER_RESOURCE);
         resources.push(Resource {
             name: resource_name.clone(),
             label: humanize(&resource_name),
@@ -102,6 +103,11 @@ pub fn build_blueprint_from_scan(
             provenance: Provenance::SchemaVerified,
             source_ref: type_ref,
         });
+    }
+
+    // Repos without typed models still get resources, derived from their request paths.
+    if resources.is_empty() {
+        resources = resources_from_paths(scan);
     }
 
     let mut endpoints: Vec<Endpoint> = Vec::new();
@@ -185,6 +191,22 @@ pub fn build_blueprint_from_scan(
             "no endpoints or types were found in the repository sources".to_owned(),
         ));
     }
+    if resources.is_empty() {
+        return Err(AiError::InvalidInput(
+            "no data types or resource paths were found in the repository sources".to_owned(),
+        ));
+    }
+
+    // Large repos keep the resources their endpoints use first, then stay within blueprint limits.
+    if resources.len() > core_types::MAX_RESOURCES {
+        let used: BTreeSet<String> = endpoints
+            .iter()
+            .filter_map(|endpoint| endpoint.resource.clone())
+            .collect();
+        resources.sort_by_key(|resource| !used.contains(&resource.name));
+        resources.truncate(core_types::MAX_RESOURCES);
+    }
+    endpoints.truncate(core_types::MAX_ENDPOINTS);
 
     let screens: Vec<Screen> = resources
         .iter()
@@ -205,6 +227,7 @@ pub fn build_blueprint_from_scan(
                 provenance: Provenance::SchemaVerified,
             })
         })
+        .take(core_types::MAX_SCREENS)
         .collect();
 
     let blueprint = ProjectBlueprint {
@@ -239,6 +262,40 @@ pub fn unresolved_items(scan: &ScanReport) -> Vec<UnresolvedItem> {
             file: Some(call.file.clone()),
             line: Some(call.line),
             reason: call.reason.clone(),
+        })
+        .collect()
+}
+
+/// One resource per distinct leading path segment, holding only a synthetic id field.
+fn resources_from_paths(scan: &ScanReport) -> Vec<Resource> {
+    let mut names: BTreeSet<String> = BTreeSet::new();
+    for extracted in &scan.endpoints {
+        let normalized = strip_api_prefix(&extracted.path);
+        let Some(first) = normalized.split('/').find(|segment| !segment.is_empty()) else {
+            continue;
+        };
+        if first.starts_with('{') || first.contains('.') {
+            continue;
+        }
+        let name = ast_engine::importers::sanitize_resource_name(first);
+        if !name.is_empty() {
+            names.insert(name);
+        }
+    }
+    names
+        .into_iter()
+        .take(core_types::MAX_RESOURCES)
+        .map(|name| Resource {
+            label: humanize(&name),
+            description: Some(format!("Resource inferred from `/{name}` request paths")),
+            primary_key: "id".to_owned(),
+            id_strategy: IdStrategy::Increment,
+            fields: vec![synthetic_id()],
+            seed: Vec::new(),
+            seed_source: SeedSource::Deterministic,
+            provenance: Provenance::SchemaVerified,
+            source_ref: None,
+            name,
         })
         .collect()
 }

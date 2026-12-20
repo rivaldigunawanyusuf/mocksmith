@@ -907,3 +907,40 @@ fn diff_blueprints_reports_added_removed_and_changed() {
     );
     assert_eq!(diff, diff_blueprints(&old, &new));
 }
+
+#[test]
+fn github_blueprint_derives_resources_from_paths_when_no_types_exist() {
+    let source = r#"
+        export const listArticles = () => fetch('/api/articles');
+        export const getArticle = (slug) => fetch(`/api/articles/${slug}`);
+        export const login = (body) => fetch('/api/users/login', { method: 'POST', body });
+    "#;
+    let scan = ast_engine::scan_files(&[("src/lib/api.js".to_owned(), source.to_owned())]);
+    assert!(scan.types.is_empty());
+    let blueprint =
+        build_blueprint_from_scan(&scan, "https://github.com/acme/blog").expect("blueprint");
+    let names: Vec<&str> = blueprint
+        .resources
+        .iter()
+        .map(|r| r.name.as_str())
+        .collect();
+    assert!(names.contains(&"articles"), "resources: {names:?}");
+    assert!(blueprint.endpoints.iter().any(|e| e.id == "articles.list"));
+}
+
+#[test]
+fn github_blueprint_caps_resources_for_large_repos() {
+    let mut source = String::new();
+    for index in 0..40 {
+        source.push_str(&format!(
+            "export interface Model{index} {{ id: number; name: string; }}\n"
+        ));
+    }
+    source.push_str("export const load = () => fetch('/api/model5s');\n");
+    let scan = ast_engine::scan_files(&[("src/types.ts".to_owned(), source)]);
+    assert!(scan.types.len() > core_types::MAX_RESOURCES);
+    let blueprint =
+        build_blueprint_from_scan(&scan, "https://github.com/acme/big").expect("blueprint");
+    assert_eq!(blueprint.resources.len(), core_types::MAX_RESOURCES);
+    assert!(blueprint.resources.iter().any(|r| r.name == "model5s"));
+}
