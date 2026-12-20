@@ -75,7 +75,8 @@
 		const payload: Record<string, unknown> = {};
 		for (const field of fields) {
 			if (field.read_only) continue;
-			const raw = values[field.name] ?? '';
+			// number inputs coerce their binding to a number, so normalize back to text
+			const raw = valueToInput(values[field.name] ?? '');
 			const unchanged =
 				mode === 'edit' && initial && raw === valueToInput(initial[field.name]);
 			if (unchanged) continue;
