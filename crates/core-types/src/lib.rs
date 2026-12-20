@@ -6,6 +6,7 @@ pub mod blueprint;
 pub mod chaos;
 pub mod error;
 pub mod events;
+pub mod export;
 pub mod validation;
 
 pub use blueprint::{
@@ -23,5 +24,9 @@ pub use events::{
     BlueprintVersionEvent, ChaosChangedEvent, ChaosEffect, HelloEvent, LaggedEvent, Origin,
     RecordOp, RecordsChangedEvent, SeedResetEvent, SseEvent, TrafficEvent, VerifyProgressEvent,
     VersionAuthor,
+};
+pub use export::{
+    ExportFormat, camel_case, openapi_json, openapi_yaml, pascal_case, postgres_ddl, prisma_schema,
+    to_yaml, typescript,
 };
 pub use validation::{json_depth, validate_blueprint};

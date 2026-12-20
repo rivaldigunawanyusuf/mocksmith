@@ -19,7 +19,7 @@ publish = false
 
 [workspace.dependencies]
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = "1.0.157"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
 thiserror = "2.0.21"
 schemars = "1.2.3"
 time = { version = "0.3.55", features = [
@@ -69,6 +69,12 @@ url = "2.5.9"
 dotenvy = "0.15.7"
 anyhow = "1.0.105"
 http-body-util = "0.1.5"
+tree-sitter = "0.27.3"
+tree-sitter-typescript = "0.23.2"
+tree-sitter-javascript = "0.25.0"
+flate2 = "1.1.11"
+tar = "0.4.47"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "stream"] }
 tokio-stream = { version = "0.1.19", features = ["sync"] }
 futures-util = "0.3.34"
 getrandom = "0.4.4"
@@ -76,6 +82,8 @@ getrandom = "0.4.4"
 core-types = { path = "crates/core-types" }
 storage = { path = "crates/storage" }
 mock-router = { path = "crates/mock-router" }
+drift-verifier = { path = "crates/drift-verifier" }
+mcp-server = { path = "crates/mcp-server" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
