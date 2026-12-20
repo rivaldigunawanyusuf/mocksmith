@@ -317,7 +317,6 @@ fn is_valid_datetime(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core_types::{Provenance, SeedSource};
     use serde_json::json;
 
     fn resource() -> Resource {

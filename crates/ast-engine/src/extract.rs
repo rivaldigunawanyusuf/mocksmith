@@ -351,6 +351,7 @@ fn collect_nodes(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn analyze_call(
     call: Node<'_>,
     source: &str,
