@@ -8,13 +8,13 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::header::{CONTENT_TYPE, COOKIE, ORIGIN};
-use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use core_types::{
     ApiError, BlueprintVersionEvent, ChaosChangedEvent, ChaosConfig, EndpointChaos, ErrorCode,
-    FieldError, Origin, ProblemDetails, RecordOp, RecordsChangedEvent, SeedResetEvent, SseEvent,
-    TrafficEvent, VersionAuthor,
+    ExportFormat, FieldError, Origin, ProblemDetails, RecordOp, RecordsChangedEvent,
+    SeedResetEvent, SseEvent, TrafficEvent, VerifyProgressEvent, VersionAuthor,
 };
 use mock_router::auth;
 use mock_router::rules;
@@ -105,6 +105,20 @@ pub fn management_router(state: ServerState) -> Router {
         .route("/api/projects/{project_id}/logs/{log_id}", get(get_log))
         .route("/api/projects/{project_id}/test-token", post(test_token))
         .route("/api/projects/{project_id}/events", get(crate::sse::events))
+        .route(
+            "/api/projects/{project_id}/export/{format}",
+            get(export_project),
+        )
+        .route("/api/projects/{project_id}/verify", post(verify_backend))
+        .route(
+            "/api/projects/{project_id}/verify-backend",
+            post(verify_backend),
+        )
+        .route(
+            "/api/projects/{project_id}/agent-readiness",
+            get(agent_readiness),
+        )
+        .route("/api/mcp/{project_id}", get(mcp_get).post(mcp_post))
         .with_state(state)
 }
 
@@ -1206,4 +1220,234 @@ async fn test_token(
         }
         .await,
     )
+}
+
+// ---------------------------------------------------------------------------
+// Exporters, drift verification, Agent-Readiness Audit, and MCP endpoint
+// ---------------------------------------------------------------------------
+
+async fn export_project(
+    State(state): State<ServerState>,
+    Path((project_id, format_slug)): Path<(String, String)>,
+    headers: HeaderMap,
+    method: Method,
+) -> Response {
+    finish(
+        async {
+            let _project = authorize_owner(&state, &headers, &project_id, &method).await?;
+            let format = ExportFormat::from_slug(&format_slug).ok_or_else(|| {
+                ApiError::new(
+                    ErrorCode::RouteNotFound,
+                    format!("unknown export format '{format_slug}'"),
+                )
+            })?;
+            let runtime = load_runtime(&state, &project_id).await?;
+            let content = format.render(&runtime.blueprint);
+            let mut response = Response::new(Body::from(content));
+            *response.status_mut() = StatusCode::OK;
+            response.headers_mut().insert(
+                CONTENT_TYPE,
+                HeaderValue::from_static(format.content_type()),
+            );
+            let disposition = format!("attachment; filename=\"{}\"", format.filename());
+            if let Ok(value) = HeaderValue::from_str(&disposition) {
+                response
+                    .headers_mut()
+                    .insert(HeaderName::from_static("content-disposition"), value);
+            }
+            Ok(response)
+        }
+        .await,
+    )
+}
+
+async fn verify_backend(
+    State(state): State<ServerState>,
+    Path(project_id): Path<String>,
+    headers: HeaderMap,
+    method: Method,
+    body: Body,
+) -> Response {
+    finish(verify_backend_inner(&state, &project_id, &headers, &method, body).await)
+}
+
+async fn verify_backend_inner(
+    state: &ServerState,
+    project_id: &str,
+    headers: &HeaderMap,
+    method: &Method,
+    body: Body,
+) -> ApiResult {
+    let _project = authorize_owner(state, headers, project_id, method).await?;
+    let payload = read_json_body(headers, body, true)
+        .await?
+        .ok_or_else(body_required)?;
+    let object = payload.as_object().ok_or_else(|| {
+        ApiError::validation(vec![FieldError::new(
+            "",
+            "type",
+            "request body must be a JSON object",
+        )])
+    })?;
+    let target = object
+        .get("target_base_url")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
+            ApiError::validation(vec![FieldError::new(
+                "target_base_url",
+                "required",
+                "must be a non-empty URL",
+            )])
+        })?;
+    // Shape checks and literal blocked IPs are rejected before consuming a run.
+    let parsed = drift_verifier::validate_target_url(target, state.config.allow_private_targets)
+        .map_err(|error| {
+            ApiError::validation(vec![FieldError::new(
+                "target_base_url",
+                "invalid_target",
+                error.to_string(),
+            )])
+        })?;
+    if !state.config.allow_private_targets
+        && let Some(host) = parsed.host_str()
+        && let Ok(ip) = host.parse::<std::net::IpAddr>()
+        && drift_verifier::is_blocked_ip(ip)
+    {
+        return Err(ApiError::validation(vec![FieldError::new(
+            "target_base_url",
+            "invalid_target",
+            format!("target resolves to a blocked address: {ip}"),
+        )]));
+    }
+    if let Err(not_until) = state.verify_limiter.check_key(&project_id.to_owned()) {
+        let wait = mock_router::rate_limit::retry_after_secs(
+            mock_router::rate_limit::wait_for_not_until(&not_until),
+        );
+        return Err(ApiError::new(
+            ErrorCode::RateLimited,
+            "verify runs are limited to 3 per project per hour",
+        )
+        .with_hint(format!("retry in {wait} seconds")));
+    }
+    let include_writes = object
+        .get("include_writes")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let auth_header = object
+        .get("auth_header")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .filter(|value| !value.trim().is_empty());
+    let runtime = load_runtime(state, project_id).await?;
+
+    let events = state.router.events.clone();
+    let progress_project = project_id.to_owned();
+    let progress: drift_verifier::ProgressCallback = Arc::new(move |done, total, endpoint_id| {
+        events.publish(
+            &progress_project,
+            SseEvent::VerifyProgress(VerifyProgressEvent {
+                done,
+                total,
+                current_endpoint_id: endpoint_id.to_owned(),
+            }),
+        );
+    });
+    let options = drift_verifier::VerifyOptions {
+        target_base_url: target.to_owned(),
+        blueprint_version: runtime.version,
+        include_writes,
+        auth_header,
+        allow_private_targets: state.config.allow_private_targets,
+        progress: Some(progress),
+    };
+    let report = drift_verifier::verify_blueprint(&runtime.blueprint, &options)
+        .await
+        .map_err(|error| match error {
+            drift_verifier::VerifyError::Target(target_error) => {
+                ApiError::validation(vec![FieldError::new(
+                    "target_base_url",
+                    "invalid_target",
+                    target_error.to_string(),
+                )])
+            }
+            drift_verifier::VerifyError::Timeout => ApiError::new(
+                ErrorCode::UpstreamTimeout,
+                "verification timed out after 120 seconds",
+            ),
+        })?;
+    Ok(json_ok(
+        StatusCode::OK,
+        serde_json::to_value(&report).unwrap_or(Value::Null),
+    ))
+}
+
+async fn agent_readiness(
+    State(state): State<ServerState>,
+    Path(project_id): Path<String>,
+    headers: HeaderMap,
+    method: Method,
+) -> Response {
+    finish(
+        async {
+            let _project = authorize_owner(&state, &headers, &project_id, &method).await?;
+            let runtime = load_runtime(&state, &project_id).await?;
+            let report = mcp_server::audit_blueprint(&runtime.blueprint);
+            Ok(json_ok(
+                StatusCode::OK,
+                serde_json::to_value(&report).unwrap_or(Value::Null),
+            ))
+        }
+        .await,
+    )
+}
+
+async fn mcp_get() -> Response {
+    let mut response = error_response(&ApiError::new(
+        ErrorCode::MethodNotAllowed,
+        "use POST for the MCP endpoint",
+    ));
+    response
+        .headers_mut()
+        .insert("allow", HeaderValue::from_static("POST"));
+    response
+}
+
+async fn mcp_post(
+    State(state): State<ServerState>,
+    Path(project_id): Path<String>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    let bytes = match axum::body::to_bytes(body, 1024 * 1024).await {
+        Ok(bytes) => bytes,
+        Err(_) => {
+            return error_response(&ApiError::new(
+                ErrorCode::PayloadTooLarge,
+                "request body is too large",
+            ));
+        }
+    };
+    let result = mcp_server::handle_post(
+        &state.router,
+        &state.config.public_origin,
+        &project_id,
+        &headers,
+        &bytes,
+    )
+    .await;
+    let mut response = match result.body {
+        Some(body) => (
+            result.status,
+            [(CONTENT_TYPE, "application/json")],
+            body.to_string(),
+        )
+            .into_response(),
+        None => result.status.into_response(),
+    };
+    for (name, value) in result.headers {
+        response.headers_mut().insert(name, value);
+    }
+    response
 }

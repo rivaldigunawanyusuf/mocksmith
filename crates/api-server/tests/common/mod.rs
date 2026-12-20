@@ -204,8 +204,15 @@ pub struct TestApp {
 }
 
 pub async fn setup(pool: &PgPool, blueprint: ProjectBlueprint) -> TestApp {
+    setup_with_config(pool, blueprint, Config::for_tests(PUBLIC_ORIGIN)).await
+}
+
+pub async fn setup_with_config(
+    pool: &PgPool,
+    blueprint: ProjectBlueprint,
+    config: Config,
+) -> TestApp {
     storage::migrate(pool).await.expect("migrations run");
-    let config = Config::for_tests(PUBLIC_ORIGIN);
     let app = build_app(config, pool.clone());
     let project_id = "proj00000001".to_owned();
     let new_project =
@@ -280,6 +287,16 @@ pub async fn json_of(response: Response<Body>) -> Value {
         .to_bytes();
     serde_json::from_slice(&bytes)
         .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+pub async fn body_text(response: Response<Body>) -> String {
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .expect("collect body")
+        .to_bytes();
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 pub fn header(response: &Response<Body>, name: &str) -> Option<String> {

@@ -4,10 +4,12 @@ pub mod config;
 pub mod management;
 pub mod sse;
 
+use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use axum::Router;
 use axum::http::header::{HeaderValue, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS};
+use governor::{DefaultKeyedRateLimiter, Quota, RateLimiter};
 use mock_router::AppState;
 use storage::PgPool;
 use tower_http::services::{ServeDir, ServeFile};
@@ -22,15 +24,19 @@ pub struct ServerState {
     pub pool: PgPool,
     pub config: Arc<Config>,
     pub router: AppState,
+    /// Drift verification runs: 3 per project per hour.
+    pub verify_limiter: Arc<DefaultKeyedRateLimiter<String>>,
 }
 
 impl ServerState {
     pub fn new(config: Config, pool: PgPool) -> Self {
         let router = AppState::new(pool.clone(), config.router_config());
+        let burst = NonZeroU32::new(3).unwrap_or(NonZeroU32::MIN);
         Self {
             pool,
             config: Arc::new(config),
             router,
+            verify_limiter: Arc::new(RateLimiter::keyed(Quota::per_hour(burst))),
         }
     }
 }

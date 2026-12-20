@@ -1353,3 +1353,502 @@ async fn record_limits_are_enforced(pool: PgPool) {
     assert_eq!(error.code, ErrorCode::RecordLimitReached);
     assert!(error.detail.contains("project reached"));
 }
+
+// ---------------------------------------------------------------------------
+// Exporters, drift verification, Agent-Readiness Audit, and MCP endpoint
+// ---------------------------------------------------------------------------
+
+#[sqlx::test]
+async fn export_endpoints_render_every_format(pool: PgPool) {
+    let app = setup(&pool, blueprint()).await;
+    let unauthorized = send(
+        &app.app,
+        plain_request(
+            Method::GET,
+            &format!("/api/projects/{}/export/openapi-json", app.project_id),
+        ),
+    )
+    .await;
+    assert_eq!(unauthorized.status(), 401);
+
+    let cases = [
+        ("openapi-json", "openapi.json", "application/json"),
+        ("openapi.json", "openapi.json", "application/json"),
+        ("openapi-yaml", "openapi.yaml", "application/yaml"),
+        ("sql", "schema.sql", "application/sql"),
+        ("schema.sql", "schema.sql", "application/sql"),
+        ("prisma", "schema.prisma", "text/plain; charset=utf-8"),
+        ("typescript", "types.ts", "text/plain; charset=utf-8"),
+    ];
+    for (slug, filename, content_type) in cases {
+        let response = app
+            .owner(Method::GET, &format!("/export/{slug}"), None)
+            .await;
+        assert_eq!(response.status(), 200, "{slug}");
+        assert_eq!(
+            header(&response, "content-type").as_deref(),
+            Some(content_type),
+            "{slug}"
+        );
+        let disposition = header(&response, "content-disposition").expect("disposition");
+        assert!(
+            disposition.contains(&format!("filename=\"{filename}\"")),
+            "{disposition}"
+        );
+        let body = body_text(response).await;
+        assert!(!body.is_empty(), "{slug}");
+        match slug {
+            "openapi-json" => {
+                let spec: Value = serde_json::from_str(&body).expect("valid JSON");
+                assert_eq!(spec["openapi"], json!("3.1.0"));
+                assert!(spec["paths"]["/orders"]["get"].is_object());
+            }
+            "openapi-yaml" => assert!(body.starts_with("openapi: 3.1.0"), "{body:.80}"),
+            "sql" => assert!(body.contains("CREATE TABLE orders")),
+            "prisma" => assert!(body.contains("model Orders")),
+            "typescript" => assert!(body.contains("export interface Orders")),
+            _ => {}
+        }
+    }
+
+    let unknown = app.owner(Method::GET, "/export/xml", None).await;
+    assert_eq!(unknown.status(), 404);
+    assert_eq!(json_of(unknown).await["code"], json!("route_not_found"));
+}
+
+#[sqlx::test]
+async fn agent_readiness_scores_the_blueprint(pool: PgPool) {
+    let app = setup(&pool, blueprint()).await;
+    let response = app.owner(Method::GET, "/agent-readiness", None).await;
+    assert_eq!(response.status(), 200);
+    let body = json_of(response).await;
+    assert!(body["score"].is_number());
+    let checks = body["checks"].as_array().expect("checks");
+    assert_eq!(checks.len(), 10);
+
+    let descriptions = checks
+        .iter()
+        .find(|check| check["id"] == "field_descriptions")
+        .expect("field_descriptions");
+    assert_eq!(descriptions["passed"], json!(0));
+    assert!(
+        !descriptions["findings"]
+            .as_array()
+            .expect("findings")
+            .is_empty()
+    );
+
+    let summaries = checks
+        .iter()
+        .find(|check| check["id"] == "endpoint_summaries")
+        .expect("endpoint_summaries");
+    assert_eq!(summaries["passed"], summaries["total"]);
+
+    let unauthorized = send(
+        &app.app,
+        plain_request(
+            Method::GET,
+            &format!("/api/projects/{}/agent-readiness", app.project_id),
+        ),
+    )
+    .await;
+    assert_eq!(unauthorized.status(), 401);
+}
+
+async fn verify_backend_list() -> axum::Json<Value> {
+    axum::Json(json!({
+        "data": [ { "id": 1, "customer_id": 1, "status": "paid", "total": "oops", "notes": null } ],
+        "meta": { "page": 1, "limit": 20, "total": 1, "total_pages": 1 }
+    }))
+}
+
+async fn verify_backend_get_order(
+    axum::extract::Path(_id): axum::extract::Path<i64>,
+) -> axum::Json<Value> {
+    axum::Json(json!({ "id": 1, "customer_id": 1, "status": "paid", "total": 42.5, "notes": null }))
+}
+
+async fn verify_backend_list_customers() -> axum::Json<Value> {
+    axum::Json(json!({
+        "data": [ { "id": 1, "name": "Ava Mercer", "email": "ava@example.com", "created_at": "2026-01-02T03:04:05Z" } ],
+        "meta": { "page": 1, "limit": 20, "total": 1, "total_pages": 1 }
+    }))
+}
+
+async fn verify_backend_get_customer(
+    axum::extract::Path(_id): axum::extract::Path<i64>,
+) -> axum::Json<Value> {
+    axum::Json(
+        json!({ "id": 1, "name": "Ava Mercer", "email": "ava@example.com", "created_at": "2026-01-02T03:04:05Z" }),
+    )
+}
+
+async fn verify_backend_create_customer(
+    axum::Json(body): axum::Json<Value>,
+) -> (axum::http::StatusCode, axum::Json<Value>) {
+    if body.get("__mocksmith_invalid__").is_some() {
+        return (
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+            axum::Json(json!({ "code": "validation_failed" })),
+        );
+    }
+    (
+        axum::http::StatusCode::CREATED,
+        axum::Json(
+            json!({ "id": 3, "name": "New", "email": "new@example.com", "created_at": "2026-01-02T03:04:05Z" }),
+        ),
+    )
+}
+
+async fn verify_backend_create_order(
+    axum::Json(body): axum::Json<Value>,
+) -> (axum::http::StatusCode, axum::Json<Value>) {
+    if body.get("__mocksmith_invalid__").is_some() {
+        return (
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+            axum::Json(json!({ "code": "validation_failed" })),
+        );
+    }
+    (
+        axum::http::StatusCode::CREATED,
+        axum::Json(
+            json!({ "id": 2, "customer_id": 1, "status": "paid", "total": 5.0, "notes": null }),
+        ),
+    )
+}
+
+async fn verify_backend_update_customer(
+    axum::extract::Path(_id): axum::extract::Path<i64>,
+    axum::Json(body): axum::Json<Value>,
+) -> (axum::http::StatusCode, axum::Json<Value>) {
+    if body.get("__mocksmith_invalid__").is_some() {
+        return (
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+            axum::Json(json!({ "code": "validation_failed" })),
+        );
+    }
+    (
+        axum::http::StatusCode::OK,
+        axum::Json(
+            json!({ "id": 1, "name": "Ava Mercer", "email": "ava@example.com", "created_at": "2026-01-02T03:04:05Z" }),
+        ),
+    )
+}
+
+async fn verify_backend_update_order(
+    axum::extract::Path(_id): axum::extract::Path<i64>,
+    axum::Json(body): axum::Json<Value>,
+) -> (axum::http::StatusCode, axum::Json<Value>) {
+    if body.get("__mocksmith_invalid__").is_some() {
+        return (
+            axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+            axum::Json(json!({ "code": "validation_failed" })),
+        );
+    }
+    (
+        axum::http::StatusCode::OK,
+        axum::Json(
+            json!({ "id": 1, "customer_id": 1, "status": "shipped", "total": 42.5, "notes": null }),
+        ),
+    )
+}
+
+async fn verify_backend_delete() -> axum::http::StatusCode {
+    axum::http::StatusCode::NO_CONTENT
+}
+
+async fn verify_backend_health() -> axum::Json<Value> {
+    axum::Json(json!({ "ok": true }))
+}
+
+async fn spawn_verify_backend() -> String {
+    let app = axum::Router::new()
+        .route(
+            "/customers",
+            axum::routing::get(verify_backend_list_customers).post(verify_backend_create_customer),
+        )
+        .route(
+            "/customers/{id}",
+            axum::routing::get(verify_backend_get_customer)
+                .put(verify_backend_update_customer)
+                .patch(verify_backend_update_customer)
+                .delete(verify_backend_delete),
+        )
+        .route(
+            "/orders",
+            axum::routing::get(verify_backend_list).post(verify_backend_create_order),
+        )
+        .route(
+            "/orders/{id}",
+            axum::routing::get(verify_backend_get_order)
+                .put(verify_backend_update_order)
+                .patch(verify_backend_update_order)
+                .delete(verify_backend_delete),
+        )
+        .route("/health", axum::routing::get(verify_backend_health));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind backend");
+    let addr = listener.local_addr().expect("backend addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    format!("http://{addr}")
+}
+
+#[sqlx::test]
+async fn verify_backend_reports_drift_emits_progress_and_rate_limits(pool: PgPool) {
+    let mut config = api_server::Config::for_tests(PUBLIC_ORIGIN);
+    config.allow_private_targets = true;
+    let app = setup_with_config(&pool, blueprint(), config).await;
+    let target = spawn_verify_backend().await;
+
+    // Open the SSE stream first to observe verify_progress events.
+    let events_uri = format!("/api/projects/{}/events", app.project_id);
+    let sse = send(
+        &app.app,
+        owner_request(Method::GET, &events_uri, &app.cookie, None),
+    )
+    .await;
+    assert_eq!(sse.status(), 200);
+    let mut reader = SseReader::new(sse.into_body());
+    let (hello, _) = reader.next_event().await.expect("hello");
+    assert_eq!(hello, "hello");
+
+    let response = app
+        .owner(
+            Method::POST,
+            "/verify-backend",
+            Some(&json!({ "target_base_url": target, "include_writes": true })),
+        )
+        .await;
+    assert_eq!(response.status(), 200);
+    let report = json_of(response).await;
+    assert_eq!(report["blueprint_version"], json!(1));
+    assert!(
+        report["started_at"]
+            .as_str()
+            .is_some_and(|value| value.ends_with('Z'))
+    );
+    assert_eq!(report["summary"]["drift"], json!(1), "{report}");
+    assert_eq!(report["summary"]["pass"], json!(12), "{report}");
+    assert_eq!(report["summary"]["skip"], json!(0));
+    assert_eq!(report["summary"]["error"], json!(0));
+    let orders_list = report["endpoints"]
+        .as_array()
+        .expect("endpoints")
+        .iter()
+        .find(|endpoint| endpoint["endpoint_id"] == "orders.list")
+        .expect("orders.list");
+    assert_eq!(orders_list["result"], json!("drift"));
+    assert!(
+        orders_list["checks"]
+            .as_array()
+            .expect("checks")
+            .iter()
+            .any(|check| {
+                check["check"] == "field_type"
+                    && check["field"] == "total"
+                    && check["expected"] == "number"
+            })
+    );
+
+    let (event, data) = reader.next_event().await.expect("verify progress");
+    assert_eq!(event, "verify_progress");
+    assert_eq!(data["total"], json!(13));
+    assert!(data["done"].as_u64().is_some_and(|done| done >= 1));
+    assert!(
+        data["current_endpoint_id"]
+            .as_str()
+            .is_some_and(|id| !id.is_empty())
+    );
+
+    // Without include_writes, write endpoints are skipped.
+    let response = app
+        .owner(
+            Method::POST,
+            "/verify",
+            Some(&json!({ "target_base_url": target })),
+        )
+        .await;
+    assert_eq!(response.status(), 200);
+    let report = json_of(response).await;
+    assert_eq!(report["summary"]["pass"], json!(4), "{report}");
+    assert_eq!(report["summary"]["drift"], json!(1));
+    assert_eq!(report["summary"]["skip"], json!(8));
+
+    // Third run succeeds; the fourth is rate limited (3 per project per hour).
+    let response = app
+        .owner(
+            Method::POST,
+            "/verify",
+            Some(&json!({ "target_base_url": target })),
+        )
+        .await;
+    assert_eq!(response.status(), 200);
+    let response = app
+        .owner(
+            Method::POST,
+            "/verify",
+            Some(&json!({ "target_base_url": target })),
+        )
+        .await;
+    assert_eq!(response.status(), 429);
+    assert_eq!(json_of(response).await["code"], json!("rate_limited"));
+}
+
+#[sqlx::test]
+async fn verify_backend_blocks_ssrf_targets_by_default(pool: PgPool) {
+    let app = setup(&pool, blueprint()).await;
+    for target in [
+        "https://169.254.169.254/latest/meta-data",
+        "http://127.0.0.1:8080",
+    ] {
+        let response = app
+            .owner(
+                Method::POST,
+                "/verify-backend",
+                Some(&json!({ "target_base_url": target })),
+            )
+            .await;
+        assert_eq!(response.status(), 422, "{target}");
+        let body = json_of(response).await;
+        assert_eq!(body["code"], json!("validation_failed"));
+        assert_eq!(body["errors"][0]["field"], json!("target_base_url"));
+    }
+    let response = app
+        .owner(Method::POST, "/verify-backend", Some(&json!({})))
+        .await;
+    assert_eq!(response.status(), 422);
+}
+
+#[sqlx::test]
+async fn mcp_endpoint_lists_and_calls_tools_through_the_app(pool: PgPool) {
+    let app = setup(&pool, blueprint()).await;
+    let uri = format!("/api/mcp/{}", app.project_id);
+
+    let get = send(&app.app, plain_request(Method::GET, &uri)).await;
+    assert_eq!(get.status(), 405);
+    assert_eq!(header(&get, "allow").as_deref(), Some("POST"));
+
+    let initialize = send(
+        &app.app,
+        json_request(
+            Method::POST,
+            &uri,
+            &json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }),
+        ),
+    )
+    .await;
+    assert_eq!(initialize.status(), 200);
+    let body = json_of(initialize).await;
+    assert_eq!(body["result"]["protocolVersion"], json!("2026-07-28"));
+
+    let tools = json_of(
+        send(
+            &app.app,
+            json_request(
+                Method::POST,
+                &uri,
+                &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }),
+            ),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(tools["result"]["tools"].as_array().map(Vec::len), Some(7));
+
+    let listed = json_of(
+        send(
+            &app.app,
+            json_request(
+                Method::POST,
+                &uri,
+                &json!({
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": { "name": "list_records", "arguments": { "resource": "orders" } }
+                }),
+            ),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(listed["result"]["isError"], json!(false));
+    assert_eq!(
+        listed["result"]["structuredContent"]["meta"]["total"],
+        json!(2)
+    );
+
+    let created = json_of(
+        send(
+            &app.app,
+            json_request(
+                Method::POST,
+                &uri,
+                &json!({
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "create_record",
+                        "arguments": {
+                            "resource": "orders",
+                            "data": { "customer_id": 1, "status": "paid", "total": 5 }
+                        }
+                    }
+                }),
+            ),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(created["result"]["structuredContent"]["id"], json!(3));
+    let fetched = app.mock(Method::GET, "/orders/3", None, None).await;
+    assert_eq!(fetched.status(), 200);
+
+    let reset = json_of(
+        send(
+            &app.app,
+            json_request(
+                Method::POST,
+                &uri,
+                &json!({
+                    "jsonrpc": "2.0",
+                    "id": 5,
+                    "method": "tools/call",
+                    "params": { "name": "reset_sandbox", "arguments": {} }
+                }),
+            ),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(
+        reset["result"]["structuredContent"]["resources"],
+        json!({ "customers": 2, "orders": 2 })
+    );
+
+    let mut rejected = json_request(
+        Method::POST,
+        &uri,
+        &json!({ "jsonrpc": "2.0", "id": 6, "method": "ping" }),
+    );
+    rejected
+        .headers_mut()
+        .insert("origin", "https://evil.example".parse().expect("header"));
+    let rejected = send(&app.app, rejected).await;
+    assert_eq!(rejected.status(), 403);
+
+    let missing = send(
+        &app.app,
+        json_request(
+            Method::POST,
+            "/api/mcp/projmissing1",
+            &json!({ "jsonrpc": "2.0", "id": 7, "method": "ping" }),
+        ),
+    )
+    .await;
+    assert_eq!(missing.status(), 404);
+}
