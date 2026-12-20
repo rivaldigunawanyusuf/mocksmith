@@ -14,5 +14,10 @@ export default defineConfig({
 			},
 			adapter: adapter({ fallback: 'index.html' })
 		})
-	]
+	],
+	server: {
+		proxy: {
+			'/api': 'http://127.0.0.1:8080'
+		}
+	}
 });

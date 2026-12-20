@@ -1,1 +1,211 @@
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
 @import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+	--ms-canvas: #fafafa;
+	--ms-surface: #ffffff;
+	--ms-elevated: #f4f4f5;
+	--ms-border: #e4e4e7;
+	--ms-border-control: #71717a;
+	--ms-ink: #18181b;
+	--ms-ink-2: #52525b;
+	--ms-ink-3: #57606a;
+	--ms-accent: #1d4ed8;
+	--ms-primary-fill: #18181b;
+	--ms-primary-ink: #fafafa;
+	--ms-green: #166534;
+	--ms-green-tint: #e8f2ec;
+	--ms-amber: #92400e;
+	--ms-amber-tint: #f8eee6;
+	--ms-orange: #9a3412;
+	--ms-orange-tint: #f9ece7;
+	--ms-red: #b91c1c;
+	--ms-red-tint: #f8e8e8;
+	--ms-blue: #1d4ed8;
+	--ms-blue-tint: #e8edfb;
+	--ms-teal: #115e59;
+	--ms-teal-tint: #e7f1f0;
+	--ms-violet: #6d28d9;
+	--ms-violet-tint: #f0eafb;
+	--ms-pulse-ok: #15803d;
+	--ms-pulse-warn: #b45309;
+	--ms-pulse-err: #b91c1c;
+	--ms-edge: #71717a;
+	color-scheme: light;
+}
+
+.dark {
+	--ms-canvas: #09090b;
+	--ms-surface: #111114;
+	--ms-elevated: #18181b;
+	--ms-border: #27272a;
+	--ms-border-control: #71717a;
+	--ms-ink: #fafafa;
+	--ms-ink-2: #d4d4d8;
+	--ms-ink-3: #a1a1aa;
+	--ms-accent: #60a5fa;
+	--ms-primary-fill: #fafafa;
+	--ms-primary-ink: #09090b;
+	--ms-green: #4ade80;
+	--ms-green-tint: #192e23;
+	--ms-amber: #fbbf24;
+	--ms-amber-tint: #322916;
+	--ms-orange: #fb923c;
+	--ms-orange-tint: #32231a;
+	--ms-red: #f87171;
+	--ms-red-tint: #311e21;
+	--ms-blue: #60a5fa;
+	--ms-blue-tint: #1c2634;
+	--ms-teal: #2dd4bf;
+	--ms-teal-tint: #152c2c;
+	--ms-violet: #c4b5fd;
+	--ms-violet-tint: #2a2835;
+	--ms-pulse-ok: #4ade80;
+	--ms-pulse-warn: #fbbf24;
+	--ms-pulse-err: #f87171;
+	--ms-edge: #71717a;
+	color-scheme: dark;
+}
+
+@theme inline {
+	--color-canvas: var(--ms-canvas);
+	--color-surface: var(--ms-surface);
+	--color-elevated: var(--ms-elevated);
+	--color-line: var(--ms-border);
+	--color-line-control: var(--ms-border-control);
+	--color-ink: var(--ms-ink);
+	--color-ink-2: var(--ms-ink-2);
+	--color-ink-3: var(--ms-ink-3);
+	--color-accent: var(--ms-accent);
+	--color-primary: var(--ms-primary-fill);
+	--color-on-primary: var(--ms-primary-ink);
+	--color-ok: var(--ms-green);
+	--color-ok-tint: var(--ms-green-tint);
+	--color-warn: var(--ms-amber);
+	--color-warn-tint: var(--ms-amber-tint);
+	--color-patch: var(--ms-orange);
+	--color-patch-tint: var(--ms-orange-tint);
+	--color-err: var(--ms-red);
+	--color-err-tint: var(--ms-red-tint);
+	--color-info: var(--ms-blue);
+	--color-info-tint: var(--ms-blue-tint);
+	--color-verified: var(--ms-teal);
+	--color-verified-tint: var(--ms-teal-tint);
+	--color-inferred: var(--ms-violet);
+	--color-inferred-tint: var(--ms-violet-tint);
+	--color-pulse-ok: var(--ms-pulse-ok);
+	--color-pulse-warn: var(--ms-pulse-warn);
+	--color-pulse-err: var(--ms-pulse-err);
+	--color-edge: var(--ms-edge);
+	--font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+	--font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+	--ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html,
+body {
+	height: 100%;
+	background: var(--ms-canvas);
+	color: var(--ms-ink);
+	font-family: var(--font-sans);
+	-webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+	outline: 2px solid var(--ms-accent);
+	outline-offset: 2px;
+}
+
+::selection {
+	background: var(--ms-blue-tint);
+	color: var(--ms-ink);
+}
+
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--ms-border) transparent;
+}
+
+/* Live Traffic Pulse edge sweep: two identical animations alternate per pulse so the dash restarts. */
+@keyframes ms-dash-a {
+	from {
+		stroke-dashoffset: 24;
+	}
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+@keyframes ms-dash-b {
+	from {
+		stroke-dashoffset: 24;
+	}
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+@keyframes ms-ring {
+	0% {
+		transform: scale(1);
+		opacity: 0.8;
+	}
+	100% {
+		transform: scale(2.4);
+		opacity: 0;
+	}
+}
+.ms-pulse-a {
+	stroke-dasharray: 6 6;
+	animation: ms-dash-a 600ms linear 1;
+}
+.ms-pulse-b {
+	stroke-dasharray: 6 6;
+	animation: ms-dash-b 600ms linear 1;
+}
+.ms-ring {
+	animation: ms-ring 600ms var(--ease-out-quint) 1;
+}
+@media (prefers-reduced-motion: reduce) {
+	.ms-pulse-a,
+	.ms-pulse-b,
+	.ms-ring {
+		animation: none;
+	}
+	* {
+		transition-duration: 0.01ms !important;
+	}
+}
+
+/* Svelte Flow theming through its CSS variables. */
+.ms-flow {
+	--xy-background-color: var(--ms-canvas);
+	--xy-node-background-color: var(--ms-surface);
+	--xy-node-border: 1px solid var(--ms-border);
+	--xy-node-border-radius: 12px;
+	--xy-node-color: var(--ms-ink);
+	--xy-node-boxshadow-selected: 0 0 0 2px var(--ms-accent);
+	--xy-edge-stroke: var(--ms-edge);
+	--xy-edge-stroke-width: 1.5;
+	--xy-edge-stroke-selected: var(--ms-accent);
+	--xy-connectionline-stroke: var(--ms-edge);
+	--xy-controls-button-background-color: var(--ms-surface);
+	--xy-controls-button-background-color-hover: var(--ms-elevated);
+	--xy-controls-button-color: var(--ms-ink);
+	--xy-controls-button-color-hover: var(--ms-ink);
+	--xy-controls-button-border-color: var(--ms-border);
+	--xy-controls-box-shadow: 0 1px 2px rgb(9 9 11 / 0.05);
+	--xy-attribution-background-color: transparent;
+	--xy-handle-background-color: var(--ms-border-control);
+	--xy-handle-border-color: var(--ms-surface);
+	--xy-minimap-background-color: var(--ms-surface);
+}
+.ms-flow .svelte-flow__node {
+	border: none;
+	padding: 0;
+	background: transparent;
+	box-shadow: none;
+}
+.ms-flow .svelte-flow__attribution {
+	display: none;
+}

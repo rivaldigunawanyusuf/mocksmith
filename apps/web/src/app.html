@@ -1,9 +1,25 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<meta name="color-scheme" content="dark light" />
+		<title>Mocksmith</title>
+		<script>
+			// Apply the saved theme before first paint to avoid a flash.
+			(function () {
+				try {
+					var saved = localStorage.getItem('ms-theme');
+					var prefersLight =
+						window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+					var dark = saved === 'dark' || (saved !== 'light' && !prefersLight);
+					document.documentElement.classList.toggle('dark', dark);
+				} catch (error) {
+					document.documentElement.classList.add('dark');
+				}
+			})();
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
